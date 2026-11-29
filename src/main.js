@@ -1,5 +1,7 @@
 import { createGame } from './sim/game.js';
 import { createBot, matchOptions, THINK_EVERY } from './ai/bot.js';
+import { createOpponent } from './ai/learned/opponent.js';
+import { BANDS } from './ai/learned/pacer.js';
 import { ROUNDS, KINGDOMS, roundById, scoreOf } from './rounds/index.js';
 import { TEAMS } from './data/teams.js';
 import { kingdomStandingsHtml } from './ui/kingdoms.js';
@@ -34,10 +36,16 @@ const screenEl = document.getElementById('screen'), app = { tournament: null, ma
 window.__app = app;
 let gpuWarned = false;
 // Tournament difficulty level: ?level= wins, else the last pick (browser storage may be unavailable), else Normal.
+// Opponents are a learned bot; easy, medium and hard ones keep their empire at a share of yours (BANDS).
+const percent = share => Math.round(share * 100);
+const bandText = tier => `${percent(BANDS[tier][0])}-${percent(BANDS[tier][1])}%`;
+const tierText = tier => BANDS[tier] ? `${tier}: ${bandText(tier)} of your strength` : tier;
 const LEVEL_DESC = {
-  relaxed: 'A gentle ramp: rounds 1-2 opponents work at half your speed and wait 30 minutes, and until Bronze Age, before attacking; then easy, easy, medium.',
-  normal: 'The standard ramp, from easy to hard opponents.',
-  hard: 'Tough opponents from the first round.',
+  relaxed: 'A gentle ramp: rounds 1-2 opponents work at half your speed and wait 30 minutes, and until Bronze Age, before attacking;'
+    + ` then easy (${bandText('easy')} of your strength), easy, medium (${bandText('medium')}).`,
+  normal: `Opponents grow with you: easy ones keep their empire at ${bandText('easy')} of yours, medium at ${bandText('medium')},`
+    + ` hard at ${bandText('hard')}. The ramp goes easy, easy, medium, medium, hard.`,
+  hard: `Tough opponents from the first round: medium (${bandText('medium')} of your strength), then hard (${bandText('hard')}).`,
 };
 const storedLevel = () => {
   try { return localStorage.getItem('level'); } catch { return null; }
@@ -288,7 +296,8 @@ function startMatch({ roundId, seed, oppDiff, label, onEnd, minutes = timeLimit,
     hud.toast('Hardware acceleration looks off: enable it in your browser settings. Graphics set to Balanced.');
   }
   resetUiFor(game, view);
-  const bots = difficulties.flatMap((diff, pid) => diff ? [Object.assign(createBot(game, pid, diff), { pid })] : []);
+  // Your opponents are the learned bot, paced against player 0; in autoplay the scripted bot stands in for you.
+  const bots = difficulties.flatMap((diff, pid) => diff ? [Object.assign(makeBot(game, pid, diff), { pid })] : []);
   const diffs = difficulties;
   centreOnHome(game, view);
   const match = app.match = {
@@ -300,6 +309,16 @@ function startMatch({ roundId, seed, oppDiff, label, onEnd, minutes = timeLimit,
   match.raf = requestAnimationFrame(match.loop);
   hide();
   return match;
+}
+
+function makeBot(game, pid, diff) {
+  if (pid === 0) return createBot(game, pid, diff);
+  try {
+    return createOpponent(game, pid, diff, { rival: 0 });
+  } catch (error) {
+    console.warn('The learned opponent could not start; the scripted bot plays instead.', error);
+    return createBot(game, pid, diff);
+  }
 }
 
 function startFeaturedChallenge() {
@@ -318,11 +337,12 @@ const REASON = {
   'both kings fell': () => 'Both kings fell; decided on score.',
 };
 const elapsedTime = time => `${Math.floor(time / 1200)}m ${Math.floor(time / 20) % 60}s`;
-function resultStats(game) {
-  const you = game.players[0];
+function resultStats(game, bots = []) {
+  const you = game.players[0], paced = bots.find(bot => bot.pacer);
   return `Time ${elapsedTime(game.time)}`
     + ` &middot; your kills ${you.kills}, buildings destroyed ${you.bdestroyed}`
-    + ` &middot; score ${scoreOf(game, 0).toFixed(0)} vs ${scoreOf(game, 1).toFixed(0)}`;
+    + ` &middot; score ${scoreOf(game, 0).toFixed(0)} vs ${scoreOf(game, 1).toFixed(0)}`
+    + (paced ? ` &middot; opponent strength ${percent(paced.pacer.ratio)}% of yours (${tierText(paced.difficulty)})` : '');
 }
 function showResult(match) {
   if (match.challenge) return showChallengeResult(match);
@@ -330,7 +350,7 @@ function showResult(match) {
   const result = match.game.result, won = result.winner === 0;
   const reason = (REASON[result.reason] || (() => result.reason))(won);
   show(`<div class="card"><h1 class="${won ? 'win' : 'lose'}">${won ? 'Victory' : 'Defeat'}</h1><p>${reason}</p>`
-    + `<p><small>${resultStats(match.game)}</small></p>`
+    + `<p><small>${resultStats(match.game, match.bots)}</small></p>`
     + `<button class="btn" data-auto id="cont">${match.onEnd ? 'Continue' : 'Back to menu'}</button></div>`);
   document.getElementById('cont').onclick = () => {
     if (app.match === match) endMatch();
@@ -450,7 +470,7 @@ function bracketScreen() {
     + ` ${tournament.noTimeLimit ? NO_TIME_LIMIT_RULE : TIME_LIMIT_RULE}`;
   show(`<div class="card"><h2>Round ${tournament.roundIndex + 1} of 5 &mdash; ${round.name}</h2>`
     + `<p>${round.desc}</p><p>${limit}</p><p>Map: <b>${MAP_NAME[tournament.mapType] ?? MAP_NAME.rivers}</b></p>`
-    + `<p>Opponent: <b>${opponent.name}</b> (${opponent.difficulty}) &middot; Level: ${LEVEL_NAME[tournament.level]}</p>`
+    + `<p>Opponent: <b>${opponent.name}</b> (${tierText(opponent.difficulty)}) &middot; Level: ${LEVEL_NAME[tournament.level]}</p>`
     + `${aroundBracket(tournament, buttons)}</div>`);
   const back = document.getElementById('back');
   back.onclick = () => {

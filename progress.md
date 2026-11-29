@@ -253,3 +253,39 @@ Fish restock (2026-11-10, owner request: fish, like gold and stone, must never r
 
 River Regicide (2026-11-24): the featured challenge uses Rivers seed 42, an Easy opponent and 15 minutes of game time. Only a Regicide victory completes the challenge. The result screen offers same-map retry and a link to the fixed setup. The home screen uses a 56 KB WebP crop of the existing Industrial Age screenshot.
 Checks: npm test 457/457, lint and the Pages assembly passed. A Hard bot playing Blue completed the fixed scenario in 11m 35s with zero rejected commands. The browser smoke suite covers the challenge flow and the portrait menu. The sandbox blocked the local server and Chromium launches, so browser and iPhone verification remain pending.
+
+Learned opponent and adaptive difficulty (2026-11-29, owner request: "make the bot with machine learning", trained from
+the current bot, with easy/medium/hard as a percentage of the player's status: easy 80-85%, hard 100-110%).
+Rulings:
+- What is learned: the bot's macro decisions each think (villager, House, each building it puts up, save/age-up,
+  army, counter-pick, villager split, launch a wave, pull back). Placement, targeting, ferrying, fleeing, repair and the
+  navy stay the scripted bot's code (`learnedThink` in `bot.js` reuses it). Learning those from 400k thinks of
+  imitation data was judged out of reach; the macro layer is where the scripted bot's strategy lives.
+- Training is imitation of the scripted bot (behaviour cloning, then three DAgger rounds), not reinforcement learning:
+  the owner asked for the current bot to train it. It therefore plays like the scripted bot (21 of 40 won against it),
+  not better. Self-play fine-tuning would be the next step.
+- Medium was not specified; 90-95% sits between the two given bands (`BANDS` in `pacer.js`).
+- Status ("the status of the current user"): stockpile plus everything built, trained, researched and aged into, at
+  cost, minus the starting endowment; destroyed units and buildings drop out. Counting only spent value made the
+  controller oscillate (status lagged the work rate by minutes); counting the stockpile makes it react at once.
+- The pacer sees the human's full state (not the fog-limited view the bot plays with). It only sets the opponent's
+  handicap and goals, never its decisions.
+- Relaxed keeps its fixed half speed and peaceful start (no band); off-screen bracket matches and `?autoplay`'s player 0
+  stay scripted, so tournament simulation results are unchanged. The featured River Regicide challenge's Easy opponent
+  is now adaptive too.
+Known gaps: a much stronger player still outgrows even Hard (the work rate stops at 2x and goals at 1.6x), and an
+opponent whose economy is wiped out by an attack falls below its band and cannot climb back (the pacer can't undo
+losses). Ratios swing while armies trade blows. Retreat recall on states the net played into is low (9% per think):
+its waves pull back later than the scripted bot's.
+Checks: the scripted bot is byte-identical (`fingerprint.js sim` before/after the refactor: 21 matches, same hashes).
+Training: 200 scripted matches + 3 DAgger rounds of 90 (403k thinks); held-out agreement 99.8% (99.4% on states the
+net played into). Net vs scripted bot of its tier, 40 matches: 40 clean, 21 won (behaviour cloning alone: 12).
+`pace-check.js 3` (conquest, rivers; share of the match after minute 5 within 5 points of the band, against scripted
+stand-ins easy@0.6 / medium@1 / hard@1 / hard@1.5 work rate): easy 98/61/57/36%, medium 96/77/66/31%,
+hard 71/79/74/40%. Below the band is lost battles (the opponent's villagers and Town Center wiped out); Hard above its
+band is the stand-in losing its army to it. npm test 473/473; lint clean; bot-sim.js 12 all 60 clean; learned
+bot-sim.js 4 (rivers medium,hard and islands easy,medium) all 40 clean, 0 rejected commands. Browser (headless
+Chromium): menu and bracket text, a quick match with the learned opponent and its pacer, the result card's strength
+line, Kingdom Conquest with three learned opponents, no console errors; phone-shots.js four layouts inspected;
+browser-smoke.js on the assembled site passes in Chromium (Firefox and WebKit only in CI). Not verified: a human
+playing against it, physical iPhone/Safari.

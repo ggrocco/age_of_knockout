@@ -17,8 +17,12 @@ node --test test/econ.test.js               # single test file
 node --test --test-name-pattern="<name>" test/*.test.js   # single test
 node test/bot-sim.js 12                     # bot-vs-bot termination check (12 seeds x 5 rounds)
 node test/bot-sim.js 12 medium,medium islands   # the same on island maps (transports and ferries)
+node test/bot-sim.js 4 medium,hard rivers learned   # the same with the learned opponent on both sides
 node test/kingdom-sim.js 12                 # four bots, both map types (optional third arg: rivers or islands)
 node test/era-reach.js 12 deathmatch        # measurement, not a test: how far bots climb the eras
+node scripts/train-bot.js                   # retrain src/ai/learned/model.js from the scripted bot (~25 min, 4 cores)
+node scripts/train-bot.js --quick --out /tmp/m.js   # a two-minute run that checks the training pipeline
+node scripts/pace-check.js 3                # measurement: how well each tier holds its band vs stand-in players
 node test/tools/phone-shots.js              # iPhone screenshots into phone-shots/ (needs npm start; see below)
 bash scripts/build-site.sh _site            # assemble the GitHub Pages site (what pages.yml deploys) into _site/
 node test/tools/browser-smoke.js _site chromium   # browser smoke test of that site (CI: chromium,firefox,webkit)
@@ -41,7 +45,7 @@ any difference is a behaviour change.
 | `?challenge=river-regicide` | Featured Regicide challenge with a fixed Rivers seed, Easy opponent and 15-minute deadline. Complete it by defeating the enemy king while yours survives. |
 | `?mode=kingdoms` | Standalone four-team Kingdom Conquest; `opp` sets all three opponents |
 | `?round=1..5` | Skip the menus, start that round as a quick match |
-| `&opp=relaxed\|easy\|medium\|hard` | Opponent bot for `?round=` (default `medium`) |
+| `&opp=relaxed\|easy\|medium\|hard` | Opponent bot for `?round=` (default `medium`); easy, medium and hard keep 80-85%, 90-95% and 100-110% of your strength |
 | `&seed=N` | Replay a map; omitted = random map and start position |
 | `?map=rivers\|islands` | Map type for quick matches and tournaments (else the saved menu pick, else Rivers) |
 | `&speed=N` | Game speed multiplier |
@@ -114,6 +118,21 @@ Regicide, Wonder Race, Capture the Relics), nine eras (Stone to AI Future), on a
   waves to an enemy across the sea, relic squads to the central island, relic carriers home). Soldiers only get orders
   for targets on their own land mass (`landMasses`). `test/ai.test.js` checks a lone bot climbs to AI Future within an
   hour; `test/naval.test.js` checks its navy and ferries.
+- `src/ai/learned`: the opponent the human plays (`opponent.js` `createOpponent`, used by `src/main.js` for every bot
+  but player 0; off-screen bracket matches and `?autoplay`'s player 0 stay scripted). A neural net (`mlp.js`, pure JS,
+  weights in the generated `model.js`) makes the bot's macro decisions each think: the yes/no `INTENTS` and
+  `BUILD_INTENTS`, the counter-pick and the villager split. `createBot(game, pid, tier, { policy })` asks
+  `policy.plan(observation)` at the start of `think()` and carries the decisions out in `learnedThink` with the scripted
+  bot's own placement, targeting, ferrying and defence code; with no policy, `think()` is the scripted bot unchanged.
+  The net is trained by imitation (`scripts/train-bot.js`, `train.js`): `teacherIntents` in `bot.js` states the
+  scripted rules' decision for the think's start state (the labels), `features.js` the inputs, then DAgger rounds
+  label the states the net itself plays into. The scripted size goals (villagers, army, wave; `goals.js`) and work rate
+  are varied during training, so the same net plays a bigger or smaller empire. `pacer.js`: Easy, Medium and Hard
+  opponents keep `statusOf` (stockpile plus everything built, trained, researched and aged into, at cost, from the start)
+  at `BANDS` of the human's (80-85%, 90-95%, 100-110%) by setting their own `workRate` and goals every 10 s, and set
+  `bot.holdFire` (no new wave) while more than 10 points above it. Relaxed
+  keeps its fixed half speed. `test/learned-bot.test.js` checks the labels against the scripted bot's actual commands,
+  the net, clean matches and the band.
 - `src/tournament`: `bracket.js` (bracket, `LEVELS` = each difficulty's five-round opponent ramp) and a headless
   match runner (`sim.js`) used by tests and `test/bot-sim.js`. Browser bracket resolution uses the same runner in a
   module Worker (`worker.js`, managed by `async-sim.js`); no live match state crosses threads.
@@ -180,6 +199,11 @@ headlessly (Node test runner). The DOM, HUD, browser event handling, shaders and
 - Any new unit, building, upgrade, command or game mechanic: teach the bot (`src/ai/bot.js`) to use it in the same
   change, and prove it with a test or a `test/bot-sim.js` run that shows the bot actually does (the bot is the
   opponent in every match and plays every bracket match, so content it ignores is content the game never uses).
+- A change to the scripted bot's macro rules (what `teacherIntents` mirrors: villagers, Houses, the buildings it puts
+  up, age-ups, saving, army, waves), to `teacherIntents` itself or to `src/ai/learned/features.js`: keep
+  `teacherIntents` in step with `think()` (`test/learned-bot.test.js` checks it) and retrain the learned opponent
+  (`node scripts/train-bot.js`), or the human keeps playing the old behaviour. A feature change without retraining
+  fails loudly (`shippedModel` compares the feature names); the opponent then falls back to the scripted bot.
 
 ## Testing in the browser (required)
 
@@ -225,11 +249,12 @@ every push to `main`, after `npm test`. `scripts/build-site.sh` assembles the si
 must pass on it before it is uploaded. Pages serves from a `/age_of_knockout/` sub-path, so page and module URLs must
 stay relative.
 
-`.github/workflows/ci.yml` runs on every pull request and push to `main`: `npm test` plus `bot-sim.js 12`, the browser
-smoke test (`browser-smoke.js` on the assembled Pages site in Chromium, Firefox and WebKit: menu, a won tournament
-round with the bracket simulated in the Worker, quick match, Kingdom Conquest, islands, touch layout, both design pages,
-and the no-WebGL message; it fails on any console error, uncaught error or missing file), `npm run lint`,
-`npm audit` (fails at moderate or above) with `npm audit signatures`, and on pull requests GitHub's dependency review.
+`.github/workflows/ci.yml` runs on every pull request and push to `main`: `npm test` plus `bot-sim.js 12` and its
+learned run (`bot-sim.js 4 medium,hard rivers learned`), the browser smoke test (`browser-smoke.js` on the assembled
+Pages site in Chromium, Firefox and WebKit: menu, a won tournament round with the bracket simulated in the Worker, quick
+match, Kingdom Conquest, islands, touch layout, both design pages, and the no-WebGL message; it fails on any console
+error, uncaught error or missing file), `npm run lint`, `npm audit` (fails at moderate or above) with `npm audit
+signatures`, and on pull requests GitHub's dependency review.
 The `browser` job (and the Pages build job) run in the `mcr.microsoft.com/playwright:v<version>-noble` container, whose
 tag must equal the exact `playwright` version in `package.json`: bump the two together.
 `.github/workflows/codeql.yml` runs CodeQL (`security-extended`) on the JavaScript and the workflows, on the same events

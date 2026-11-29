@@ -23,6 +23,11 @@ Ruling deviations from the spec's content list (recorded in `progress.md`):
 - Human match deadlines are a game setting: 0–120 whole minutes (default 25 in every mode/difficulty); 0 disables
   the score deadline. This replaces the fixed 20/25/40-minute human caps and is not an AoE1-derived rule. Off-screen
   bracket matches retain those finite caps; Wonder and relic countdowns keep their normal durations.
+- Opponent difficulty adapts to the human (`src/ai/learned/pacer.js`), unlike AoE1's fixed AI levels: an Easy,
+  Medium or Hard opponent keeps its status (stockpile plus everything built, trained, researched and aged into, at cost,
+  from the start) at 80-85%, 90-95% or 100-110% of the human's. It does so with its own work rate (0.25x to 2x: a
+  handicap below 1 and a bonus above it, which AoE1's AI never gets) and its economy and army size goals (0.6x to
+  1.6x). Relaxed keeps its fixed half-speed handicap; off-screen bracket matches are unchanged.
 - The population ceiling rises with the age instead of AoE1's fixed 50: houses (+4) and Town Centers (+10) raise the
   cap up to `AGE_POP_LIMIT` in `ages.js` (Stone 50, Tool 65, Bronze 80, Iron 100, Medieval 120, Age of Sail 140,
   Industrial 160, Modern 180, AI Future 200). Not an AoE1 rule; the later eras have no AoE1 counterpart.

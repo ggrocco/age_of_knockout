@@ -20,6 +20,8 @@ npm run lint                    # ESLint
 node test/bot-sim.js 12         # bot-vs-bot termination check, 12 seeds x 5 rounds
 node test/bot-sim.js 12 medium,medium islands   # the same on island maps
 node test/kingdom-sim.js 12     # four civilizations, both map settings
+node scripts/train-bot.js       # retrain the learned opponent from the scripted bot (about 25 minutes on 4 cores)
+node scripts/pace-check.js 3    # how well each tier holds its strength band against stand-in players
 ```
 
 No build step: plain ES modules, with three.js loaded through the import map in `index.html`.
@@ -48,6 +50,22 @@ The difficulty sets the opponent for each of your five rounds:
 | Normal | easy | easy | medium | medium | hard |
 | Hard | medium | medium | hard | hard | hard |
 
+The opponent you play is a **learned bot**: a small neural network trained by imitating the scripted bot (see
+[The learned opponent](#the-learned-opponent)). Easy, medium and hard opponents **grow with you**: each keeps its
+empire's strength at a share of yours, and speeds up or slows down every 10 seconds to stay there:
+
+| Opponent | Its strength, as a share of yours |
+| --- | --- |
+| easy | 80-85% |
+| medium | 90-95% |
+| hard | 100-110% |
+
+Strength is what an empire is worth in resources: its stockpile plus everything it has built, trained, researched and
+aged into (at cost), counted from the start of the match. Losing units and buildings lowers it. The bracket shows each
+opponent's share, and the result card shows the share it ended at. The opponent gets there by working faster or slower
+(gathering, building, training, research and age-ups) and by aiming for a bigger or smaller economy and army, and while
+it is more than 10 points above its band it starts no new attack. Battles still decide matches: an opponent that loses
+its army and villagers drops below its band, and a player far stronger than the hard bot can still outgrow it.
 Relaxed opponents work at half your speed and wait 30 minutes, and until the Bronze Age, before attacking.
 Easy opponents keep a smaller army than medium and hard ones, but put their economy into reaching the next age and
 quickly replace lost villagers.
@@ -368,13 +386,43 @@ seeded RNG, so the same match runs headlessly in tests, in `test/bot-sim.js` and
 
 - `src/sim`: game state, unit orders, A* pathfinding, fog of war, towers and walls, map generation.
 - `src/rounds`: the five game types, their win checks, time caps and score tiebreak.
-- `src/ai`: the bot (relaxed / easy / medium / hard); it also plays your side with `&autoplay=1`.
+- `src/ai`: the scripted bot (relaxed / easy / medium / hard; it also plays your side with `&autoplay=1` and every
+  off-screen bracket match) and, in `src/ai/learned`, the learned opponent you play and its adaptive pacer.
 - `src/tournament`: the 32-player bracket and headless match runner.
 - `src/render`, `src/ui`, `src/main.js`: Three.js view, per-era building designs (`src/render/arch`), HUD, input
   and tournament flow.
 - `src/data`: unit, building, age, tech and defence tables. Unit combat and cost stats are checked against
   openage's AoE1 manual data; buildings, age-up costs, techs, towers/walls and AI Future content are approximations
   or invented. See `src/data/README.md` for every deviation from AoE1.
+
+### The learned opponent
+
+The opponent you play (`src/ai/learned`) is a small neural network (143 inputs, two hidden layers of 96, about 26,000
+weights in the 144 KB `src/ai/learned/model.js`; pure JavaScript, 0.04 ms a decision) trained to play like the
+scripted bot in `src/ai/bot.js`:
+
+- **What it decides**: every think (every half second to two seconds, by tier) it makes the bot's big decisions:
+  train a villager, build a House, which buildings to put up (Barracks, Market, Towers, the era's gate buildings, a
+  Castle, a Wonder...), save for and start the next age-up, train soldiers and which kind (the counter to what it sees),
+  how to split villagers between food, wood, gold and stone, when to launch an attack wave and when to pull back. Where
+  to put a building, which unit attacks what, ferrying and running from danger stay the scripted bot's code.
+- **What it sees**: its economy, buildings, army, age and goals, the enemy units and buildings in sight, and its own
+  attack in progress (`src/ai/learned/features.js`).
+- **How it was trained** (`node scripts/train-bot.js`): the scripted bot played hundreds of headless matches of every
+  round, map and tier, with its economy and army goals and its speed varied, and every decision it made was recorded
+  next to what it saw. The network learned to copy those decisions (behaviour cloning). Then it played itself, and
+  the scripted bot, while the scripted rules said what they would have done in the positions it got into; those were
+  added and it was trained again, three times (DAgger), so it also learned to recover from its own mistakes.
+- **How well it learned**: on matches it never trained on, its decisions match the scripted rules' 99.8% of the time
+  (99.4% in positions it played into itself). Against the scripted bot of its own tier it won 21 of 40 matches, with
+  both sides reaching the same ages on average; copying alone, before the DAgger rounds, won 12 of those 40. Its
+  weakest decisions are the rare ones: when to launch a wave, and when to pull a losing one back.
+- **Difficulty** (`src/ai/learned/pacer.js`): every 10 seconds the opponent compares its strength with yours and
+  works faster or slower, and aims for a bigger or smaller economy and army, to stay in its tier's band.
+
+The scripted bot still plays the off-screen bracket matches and your side with `&autoplay=1`. `node scripts/pace-check.js 3`
+plays the learned opponent of each tier against scripted stand-ins of different strengths and prints how much of the
+time it stayed in its band.
 
 ## Rendering
 
@@ -425,7 +473,7 @@ Static model and contact-shadow transforms stay on the GPU until they change. Bu
 | `?challenge=river-regicide` | Start the featured 15-minute Regicide challenge on a fixed Rivers map against an Easy opponent |
 | `?mode=kingdoms` | Start standalone four-team Kingdom Conquest; `opp` sets all three opponents |
 | `?round=1..5` | Start that round as a quick match, skipping the menus |
-| `&opp=relaxed\|easy\|medium\|hard` | Opponent for `?round=` (default `medium`) |
+| `&opp=relaxed\|easy\|medium\|hard` | Opponent for `?round=` (default `medium`); easy, medium and hard keep 80-85%, 90-95% and 100-110% of your strength |
 | `&seed=N` | Replay a map; without it every match gets a fresh map and start position |
 | `?map=rivers\|islands` | Map type, overriding the saved menu pick (default Rivers) |
 | `&speed=N` | Game speed multiplier |
