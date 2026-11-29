@@ -1287,7 +1287,8 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   // attacking us), ends it when the army is nearly gone, when it is losing (the enemy soldiers around it clearly
   // stronger, or half of it lost and they at least as many) or a raid pulls back, and then picks the next wave's plan.
   // Returns whether a wave is on.
-  // macro: a policy's decisions (attack, retreat) in place of the scripted ones; it keeps the tier's peace rules.
+  // macro: a policy's decisions (attack, retreat) in place of the scripted ones; it keeps the tier's peace rules, and
+  // starts no wave while bot.holdFire is set (the adaptive pacer sets it when the bot is well ahead of its band).
   function updateWave(army, roundId, home, defending, macro = null) {
     const rush = roundId === 'wonder'; // contest the Wonder while it is being built
     // Death Match: whoever attacks piecemeal loses to defenders, so wait for a big army (bigger for harder bots)
@@ -1298,7 +1299,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const needTime = Math.max(settings.grace, rush ? 3600 : roundId === 'deathmatch' ? 9000 : settings.attackAt);
     const ready = game.time >= Math.max(needTime, bot.restUntil) && ageIndex(me.age) >= ageIndex(settings.attackAge);
     const start = macro
-      ? macro.attack && army.length >= 5 && game.time >= Math.max(settings.grace, bot.restUntil)
+      ? macro.attack && !bot.holdFire && army.length >= 5 && game.time >= Math.max(settings.grace, bot.restUntil)
         && ageIndex(me.age) >= ageIndex(settings.attackAge)
       : ready && !defending && army.length >= needWave;
     if (!bot.waveActive && start) {

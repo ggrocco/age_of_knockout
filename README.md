@@ -396,9 +396,9 @@ seeded RNG, so the same match runs headlessly in tests, in `test/bot-sim.js` and
 
 ### The learned opponent
 
-The opponent you play (`src/ai/learned`) is a small neural network (143 inputs, two hidden layers of 96, pure
-JavaScript, about 100 KB of weights in `src/ai/learned/model.js`) trained to play like the scripted bot in
-`src/ai/bot.js`:
+The opponent you play (`src/ai/learned`) is a small neural network (143 inputs, two hidden layers of 96, about 26,000
+weights in the 144 KB `src/ai/learned/model.js`; pure JavaScript, 0.04 ms a decision) trained to play like the
+scripted bot in `src/ai/bot.js`:
 
 - **What it decides**: every think (every half second to two seconds, by tier) it makes the bot's big decisions:
   train a villager, build a House, which buildings to put up (Barracks, Market, Towers, the era's gate buildings, a
@@ -412,6 +412,10 @@ JavaScript, about 100 KB of weights in `src/ai/learned/model.js`) trained to pla
   next to what it saw. The network learned to copy those decisions (behaviour cloning). Then it played itself, and
   the scripted bot, while the scripted rules said what they would have done in the positions it got into; those were
   added and it was trained again, three times (DAgger), so it also learned to recover from its own mistakes.
+- **How well it learned**: on matches it never trained on, its decisions match the scripted rules' 99.8% of the time
+  (99.4% in positions it played into itself). Against the scripted bot of its own tier it won 21 of 40 matches, with
+  both sides reaching the same ages on average; copying alone, before the DAgger rounds, won 12 of those 40. Its
+  weakest decisions are the rare ones: when to launch a wave, and when to pull a losing one back.
 - **Difficulty** (`src/ai/learned/pacer.js`): every 10 seconds the opponent compares its strength with yours and
   works faster or slower, and aims for a bigger or smaller economy and army, to stay in its tier's band.
 

@@ -1,6 +1,7 @@
 // Adaptive difficulty. An opponent's tier sets a band, as a share of the human's status; the pacer keeps the
 // opponent's status inside it by turning the opponent's work rate (the sim's speed handicap: gathering, building,
-// training, research, age-ups) and its size goals (villagers, army, wave; goals.js) up or down every 10 seconds.
+// training, research, age-ups) and its size goals (villagers, army, wave; goals.js) up or down every 10 seconds, and
+// holds its attacks while it is well ahead (HOLD_FIRE_ABOVE).
 // Deterministic and DOM-free: it reads the sim and changes only the opponent's own handicap and goals.
 import { UNITS } from '../../data/units.js';
 import { BUILDINGS } from '../../data/buildings.js';
@@ -18,6 +19,9 @@ const SOFTEN = 300; // added to both sides' growth in the reported ratio, so the
 // The pacer's single control, `power`: the work rate is power itself and the size goals follow the square root of its
 // recent average, both within the ranges the policy was trained on.
 const POWER = [0.25, 2.4], WORK = [0.25, 2], GOALS = [0.6, 1.6];
+// Well above its band (usually after beating the human's army) the opponent starts no new attack wave, so it lets the
+// human back into the match instead of pressing the lead: waves already out carry on.
+const HOLD_FIRE_ABOVE = 0.1;
 
 const value = cost => cost ? (cost.food || 0) + (cost.wood || 0) + (cost.gold || 0) + (cost.stone || 0) : 0;
 const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
@@ -73,6 +77,7 @@ export function createPacer(game, bot, rival, band) {
     pacer.power = clamp(pacer.power * clamp(step, [0.8, 1.25]), POWER);
   }
   function apply() {
+    bot.holdFire = pacer.ratio > band[1] + HOLD_FIRE_ABOVE;
     me.workRate = clamp(pacer.power, WORK);
     pacer.average += (pacer.power - pacer.average) / 12; // about two minutes
     Object.assign(bot.settings, goalSettings(bot.difficulty, clamp(Math.sqrt(pacer.average), GOALS)));
