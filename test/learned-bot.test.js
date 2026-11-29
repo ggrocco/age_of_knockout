@@ -103,7 +103,7 @@ test('a learned bot climbs the ages and attacks, and keeps the tier\'s peace rul
     const game = createGame({ seed: 1, rules: roundById('conquest'), ...matchOptions([null, tier]) });
     const bot = learned(game, 1, tier), every = THINK_EVERY[tier], ages = {};
     let wave = null;
-    while (game.time < 30000 && !(wave && ages.bronze)) {
+    while (!game.result && game.time < 30000 && !(wave && ages.bronze)) {
       game.tick();
       if (game.time % every === 3 % every) bot.think();
       ages[game.players[1].age] ??= game.time;
@@ -113,7 +113,8 @@ test('a learned bot climbs the ages and attacks, and keeps the tier\'s peace rul
     else {
       assert.ok(wave, `${tier}: no wave in 25 minutes`);
       assert.ok(ageIndex(wave.age) >= ageIndex(DIFF[tier].attackAge), `${tier}: wave in ${wave.age}`);
-      assert.ok(ages.bronze, `${tier}: never reached Bronze (${JSON.stringify(ages)})`);
+      // Conquering the idle opponent first ends the climb early.
+      assert.ok(ages.bronze || game.result?.winner === 1, `${tier}: never reached Bronze (${JSON.stringify(ages)})`);
     }
   }
 });
