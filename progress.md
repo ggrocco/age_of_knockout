@@ -277,3 +277,15 @@ Known gaps: a much stronger player still outgrows even Hard (the work rate stops
 opponent whose economy is wiped out by an attack falls below its band and cannot climb back (the pacer can't undo
 losses). Ratios swing while armies trade blows. Retreat recall on states the net played into is low (9% per think):
 its waves pull back later than the scripted bot's.
+Checks: the scripted bot is byte-identical (`fingerprint.js sim` before/after the refactor: 21 matches, same hashes).
+Training: 200 scripted matches + 3 DAgger rounds of 90 (403k thinks); held-out agreement 99.8% (99.4% on states the
+net played into). Net vs scripted bot of its tier, 40 matches: 40 clean, 21 won (behaviour cloning alone: 12).
+`pace-check.js 3` (conquest, rivers; share of the match after minute 5 within 5 points of the band, against scripted
+stand-ins easy@0.6 / medium@1 / hard@1 / hard@1.5 work rate): easy 98/61/57/36%, medium 96/77/66/31%,
+hard 71/79/74/40%. Below the band is lost battles (the opponent's villagers and Town Center wiped out); Hard above its
+band is the stand-in losing its army to it. npm test 473/473; lint clean; bot-sim.js 12 all 60 clean; learned
+bot-sim.js 4 (rivers medium,hard and islands easy,medium) all 40 clean, 0 rejected commands. Browser (headless
+Chromium): menu and bracket text, a quick match with the learned opponent and its pacer, the result card's strength
+line, Kingdom Conquest with three learned opponents, no console errors; phone-shots.js four layouts inspected;
+browser-smoke.js on the assembled site passes in Chromium (Firefox and WebKit only in CI). Not verified: a human
+playing against it, physical iPhone/Safari.

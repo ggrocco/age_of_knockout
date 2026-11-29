@@ -63,8 +63,9 @@ empire's strength at a share of yours, and speeds up or slows down every 10 seco
 Strength is what an empire is worth in resources: its stockpile plus everything it has built, trained, researched and
 aged into (at cost), counted from the start of the match. Losing units and buildings lowers it. The bracket shows each
 opponent's share, and the result card shows the share it ended at. The opponent gets there by working faster or slower
-(gathering, building, training, research and age-ups) and by aiming for a bigger or smaller economy and army; a player
-far stronger than the hard bot can still outgrow it.
+(gathering, building, training, research and age-ups) and by aiming for a bigger or smaller economy and army, and while
+it is more than 10 points above its band it starts no new attack. Battles still decide matches: an opponent that loses
+its army and villagers drops below its band, and a player far stronger than the hard bot can still outgrow it.
 Relaxed opponents work at half your speed and wait 30 minutes, and until the Bronze Age, before attacking.
 Easy opponents keep a smaller army than medium and hard ones, but put their economy into reaching the next age and
 quickly replace lost villagers.

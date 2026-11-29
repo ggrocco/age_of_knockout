@@ -129,7 +129,8 @@ Regicide, Wonder Race, Capture the Relics), nine eras (Stone to AI Future), on a
   label the states the net itself plays into. The scripted size goals (villagers, army, wave; `goals.js`) and work rate
   are varied during training, so the same net plays a bigger or smaller empire. `pacer.js`: Easy, Medium and Hard
   opponents keep `statusOf` (stockpile plus everything built, trained, researched and aged into, at cost, from the start)
-  at `BANDS` of the human's (80-85%, 90-95%, 100-110%) by setting their own `workRate` and goals every 10 s. Relaxed
+  at `BANDS` of the human's (80-85%, 90-95%, 100-110%) by setting their own `workRate` and goals every 10 s, and set
+  `bot.holdFire` (no new wave) while more than 10 points above it. Relaxed
   keeps its fixed half speed. `test/learned-bot.test.js` checks the labels against the scripted bot's actual commands,
   the net, clean matches and the band.
 - `src/tournament`: `bracket.js` (bracket, `LEVELS` = each difficulty's five-round opponent ramp) and a headless
