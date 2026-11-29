@@ -14,6 +14,7 @@ import { onInstallChange, openInstallGuide, promptInstall, screenControlsHtml } 
 import { QUALITY } from '../render/quality.js';
 import { isIdleWorker } from './input.js';
 import { morphHtml } from './morph.js';
+import { watchSidesHtml, lineupText } from './watch.js';
 
 const REASONS = {
   defeated: 'Your civilization has been conquered',
@@ -308,13 +309,20 @@ export function createHud(ui) {
     const clockLabel = round ? (game.capTicks === Infinity ? ' / no time limit' : ' / time limit') : '';
     const clockHtml = `<span class="res chip match-clock" ${roundAttrs} aria-label="Elapsed game time${clockLabel}">`
       + `${HUD_ICONS.clock}<b class="clock-now"></b><small class="clock-cap"></small></span>`;
+    // Spectating: after your fall in Kingdom Conquest, or the whole match with ?watch=1 (who plays each side).
     if (ui.spectating) {
+      const roundName = round?.name ?? '';
+      const sides = ui.watching ? watchSidesHtml(game, ui.watching, ui.touch) : '';
       if (ui.touch) {
-        return '<div class="hud-resources"><span class="hud-spectating">Spectating</span></div>'
-          + '<div class="hud-status"><span class="hud-age">Kingdom Conquest</span>' + clockHtml + '</div>'
+        return (sides ? `<div class="hud-resources watch-sides" role="group" aria-label="Sides">${sides}</div>`
+          : '<div class="hud-resources"><span class="hud-spectating">Spectating</span></div>')
+          + `<div class="hud-status"><span class="hud-age">${!sides ? roundName : ui.watching.length > 2
+            ? lineupText(ui.watching, true) : `Watching · ${roundName}`}</span>` + clockHtml + '</div>'
           + `<button data-menu="open" aria-label="Game settings">${icon('menu')}</button>`;
       }
-      return '<span class="res">Spectating</span><span class="grow">Kingdom Conquest</span>' + clockHtml
+      return `<span class="res">${sides ? 'Watching' : 'Spectating'}</span>`
+        + (sides ? `<span class="watch-sides" role="group" aria-label="Sides">${sides}</span>` : '')
+        + `<span class="grow">${roundName}</span>` + clockHtml
         + (ui.touch ? '' : SPEEDS.map(speed => `<button data-speed="${speed}" class="${ui.speed === speed ? 'on' : ''}">${speed}x</button>`).join('')
           + `<button data-pause="1" class="${ui.paused ? 'on' : ''}">${ui.paused ? 'Resume' : 'Pause'}</button>`)
         + '<button data-menu="open" aria-label="Game settings">Menu</button>';
@@ -392,13 +400,15 @@ export function createHud(ui) {
 
   const DESKTOP_HELP = '<br><br><small>Left-click / drag to select. Right-click to order. WASD or Space + drag pans,'
     + ' wheel zooms. Esc pauses.</small>';
+  const WATCH_HELP = '<br><br><small>Watching: bots play every side and you give no orders. Click any unit or building'
+    + ' to inspect it. WASD or Space + drag pans, wheel zooms. Esc pauses.</small>';
   const infoHtml = (game, player, selected) => {
     const round = game.rules, inspected = ui.inspect && game.entities.get(ui.inspect.id);
     if (selected.length === 1) return describe(selected[0], player, ui.touch, game);
     if (selected.length) return selectionSummary(selected);
     if (inspected) return describe(inspected, player, ui.touch, game);
     if (ui.inspect && ui.inspect.kind === 'resource') return `<h3>${ui.inspect.type}</h3>`;
-    return `<h3>${round ? round.name : ''}</h3>${round ? round.desc : ''}` + DESKTOP_HELP;
+    return `<h3>${round ? round.name : ''}</h3>${round ? round.desc : ''}` + (ui.watching ? WATCH_HELP : DESKTOP_HELP);
   };
   // On a phone the panel shows only what is selected or inspected, with a small x to let go of it; with nothing
   // chosen it hides, since the objective pill already names the round.
@@ -556,12 +566,12 @@ export function createHud(ui) {
     updateClock(game);
     const selected = [...ui.sel].map(id => game.entities.get(id)).filter(Boolean);
     updateInfo(game, player, selected);
-    updateCommands(player, selected);
+    updateCommands(player, ui.spectating ? [] : selected); // no orders while spectating or watching
     const standings = $('kingdoms-standings');
     if (standings) {
       standings.classList.toggle('hidden', round?.id !== 'kingdoms');
       if (round?.id === 'kingdoms') {
-        const standingsHtml = kingdomStandingsHtml(game);
+        const standingsHtml = kingdomStandingsHtml(game, false, ui.watching ? null : 0);
         if (standings.innerHTML !== standingsHtml) standings.innerHTML = standingsHtml;
       }
     }

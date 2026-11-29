@@ -289,3 +289,16 @@ Chromium): menu and bracket text, a quick match with the learned opponent and it
 line, Kingdom Conquest with three learned opponents, no console errors; phone-shots.js four layouts inspected;
 browser-smoke.js on the assembled site passes in Chromium (Firefox and WebKit only in CI). Not verified: a human
 playing against it, physical iPhone/Safari.
+
+Watch mode `&watch=1` (2026-11-29, owner request: "a way to see the neural network playing on each level").
+Rulings:
+- It implies `autoplay` and spectates from the first tick (the Kingdom Conquest Spectate path: fog off, every unit and
+  building drawn, the minimap unfogged, `ui.cmd` refuses orders, no command tiles). Clicking still selects or inspects.
+- Line-up unchanged from autoplay: Blue is the scripted bot (`&bot=`, default Hard), Red (and Green and Yellow in
+  Kingdom Conquest) the learned opponent at `opp`, paced against Blue. The top bar names each side (`src/ui/watch.js`):
+  team, "Neural net"/"Scripted bot" and tier, Age, population and a paced net's strength as a share of Blue's. On a
+  phone with four sides only team and Age fit; the status row then reads "Script Hard vs 3 Net Medium".
+- The result card is told from neither side ("Red wins", "Red slew the Blue King.", the line-up, kills of both sides,
+  Red's strength against its band); Kingdom standings drop "(you)".
+- Not offered: the net on both sides in the browser (the pacer measures against Blue; `bot-sim.js ... learned` covers
+  net vs net headlessly).

@@ -50,6 +50,7 @@ any difference is a behaviour change.
 | `?map=rivers\|islands` | Map type for quick matches and tournaments (else the saved menu pick, else Rivers) |
 | `&speed=N` | Game speed multiplier |
 | `&autoplay=1` | A bot plays your side; `&bot=easy\|medium\|hard` sets it (default `hard`) |
+| `&watch=1` | Spectate a bots-only match (implies `autoplay`): fog off, every unit shown, no orders, top bar names who plays each side and its tier (`src/ui/watch.js`); the learned opponent plays Red at `opp` |
 | `?autotour=1` | Whole tournament on autopilot, clicking through every screen |
 | `?level=relaxed\|normal\|hard` | Tournament difficulty (else the saved menu pick, else Normal) |
 | `?timeLimit=0..120` | Override the saved time limit in whole minutes; 0 = unlimited, default 25 |

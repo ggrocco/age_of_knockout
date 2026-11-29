@@ -13,10 +13,11 @@ export function kingdomRows(game) {
   }).sort((a, b) => Number(a.defeated) - Number(b.defeated) || b.tiles - a.tiles || b.score - a.score || a.id - b.id);
 }
 
-export function kingdomStandingsHtml(game, final = false) {
+// you: the player marked "(you)"; null while watching (?watch=1), where bots play every side.
+export function kingdomStandingsHtml(game, final = false, you = 0) {
   return `<div class="kingdom-heading">${final ? 'Final standings' : 'Territory · Kings'}</div>`
     + kingdomRows(game).map(row => `<div class="kingdom-row${row.defeated ? ' fallen' : ''}" data-team-id="${row.id}">`
-      + `<span><i style="background:${teamHex(row.id)}"></i><b>${row.name}${row.id === 0 ? ' (you)' : ''}</b></span>`
+      + `<span><i style="background:${teamHex(row.id)}"></i><b>${row.name}${row.id === you ? ' (you)' : ''}</b></span>`
       + `<span>${row.tiles} tiles <small>${row.percent.toFixed(1)}%</small></span>`
       + `<small>${row.status}${row.king ? ` · ${Math.ceil(row.king.hp)} HP` : ''}${final ? ` · score ${row.score.toFixed(0)}` : ''}</small></div>`).join('');
 }
