@@ -28,6 +28,8 @@ jobs:
       - run: npm test
       # 12 seeds x 5 rounds of bot vs bot: every match must end cleanly within its tick cap
       - run: node test/bot-sim.js 12
+      # the learned opponent the human plays: the same check, 4 seeds x 5 rounds
+      - run: node test/bot-sim.js 4 medium,hard rivers learned
 
   browser:
     # Loads the site exactly as Pages serves it in Chromium, Firefox and WebKit (Safari's engine) and fails on any

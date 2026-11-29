@@ -42,6 +42,13 @@ export const STRATEGIES = {
   pincer: { size: 1, first: 'army', flank: true },
 };
 const ECONOMY = new Set(['granary', 'storage_pit', 'farm', 'mine', 'house', 'dock']);
+// Most of each building a policy may put up (Towers: the tier's count plus one), above anything the scripted rules
+// build, so a wrong decision can't fill the base with copies. Dropsites built by the resources come on top.
+const BUILD_CAP = { barracks: 4, storage_pit: 2, granary: 2, archery_range: 2, stable: 2 };
+// When a policy's building decisions are carried out in a think: before the age-up (the scripted castle and buildBase
+// steps) and after it (buildGateBuildings, buildEraBuildings); the Wonder comes after research, as in buildWonder.
+const BASE_BUILDS = ['castle', 'town_center', 'barracks', 'storage_pit', 'granary'];
+const ERA_BUILDS = ['gate', 'archery_range', 'stable', 'market', 'government_center', 'tower'];
 // Bot think interval in ticks for each difficulty.
 export const THINK_EVERY = Object.fromEntries(Object.entries(DIFF).map(([tier, settings]) => [tier, settings.every]));
 // createGame options for a match between these bot difficulties (null = a human player): each bot's handicap,
@@ -160,8 +167,19 @@ function nearestReachable(map, reach, point) {
   return point;
 }
 
-export function createBot(game, pid, difficulty = 'medium') {
-  const settings = DIFF[difficulty], me = game.players[pid];
+// The macro decisions a policy can make each think, in place of the scripted rules (see teacherIntents): yes/no
+// intents, one per building the bot puts up, the unit counter-pick and the villagers' split between the resources.
+export const INTENTS = ['villager', 'house', 'save', 'age', 'army', 'attack', 'retreat'];
+export const BUILD_INTENTS = ['town_center', 'barracks', 'storage_pit', 'granary', 'archery_range', 'stable', 'market',
+  'government_center', 'tower', 'gate', 'castle', 'wonder'];
+export const COUNTERS = Object.keys(PREF);
+
+// policy: null plays the scripted rules. Otherwise policy.plan(observation) is asked at the start of every think and
+// returns null (the scripted rules decide) or a macro decision object; the bot carries it out with the same placement,
+// targeting, ferrying and defence code the scripted rules use. settings: overrides of the tier's DIFF entry (the copy
+// is bot.settings, which may also be changed during play, e.g. by the adaptive pacer).
+export function createBot(game, pid, difficulty = 'medium', { policy = null, settings: overrides = null } = {}) {
+  const settings = { ...DIFF[difficulty], ...overrides }, me = game.players[pid];
   const map = game.map, mapSize = map.size;
   const nearestOpponent = () => game.players.filter(p => p.id !== pid && !p.defeated)
     .sort((a, b) => dist(map.starts[pid], map.starts[a.id]) - dist(map.starts[pid], map.starts[b.id]) || a.id - b.id)[0]?.id;
@@ -183,6 +201,7 @@ export function createBot(game, pid, difficulty = 'medium') {
     // Attack plans: the current (or next) wave's, every wave's so far, a pincer's flank group, a raid's party (only they
     // go out), when the wave set out and how big it was, no new wave before restUntil, our kill count and when it last rose.
     strategy: 'assault', waves: [], flank: null, party: null, waveAt: 0, waveSize: 0, restUntil: 0, kills: 0, killAt: 0,
+    pid, difficulty, settings, policy, macro: null,
   };
   // The bot's own seeded stream for its attack plans: never the game's, so the sim draws the same numbers as before.
   const plans = makeRng((Math.imul(game.seed | 0, 0x9E3779B1) ^ Math.imul(pid + 1, 0x85EBCA6B)) >>> 0);
@@ -419,7 +438,10 @@ export function createBot(game, pid, difficulty = 'medium') {
       : e.owner != null && e.owner !== pid && !game.players[e.owner].defeated) && (e.kind === 'unit' || e.kind === 'building'));
     dangers = enemies.filter(e => e.kind === 'unit' && e.cls !== 'civ' && !e.naval);
 
+    const ctx = { buildings, done, tc, units, vills, army, ships, roundId, home, enemies };
+    const macro = bot.macro = policy ? policy.plan(observation(ctx)) : null;
     flee(vills, home);
+    if (macro) { learnedThink(macro, ctx); return; }
     trainVillagers(tc, vills, done);
     buildHouses(buildings, vills, home, roundId);
     const free = vills.filter(v => v.order.type !== 'build');
@@ -442,6 +464,139 @@ export function createBot(game, pid, difficulty = 'medium') {
     trainArmy(army, ships, vills, tc, done, enemies, roundId);
     orderArmy(army, enemies, home, roundId, buildings, vills);
     navy(ships, done, buildings, free, enemies, home, roundId, army);
+  }
+
+  // ---- a policy's macro decisions ----
+  // The same steps as the scripted think, with the macro decisions taken from `macro`. Only sanity limits stay: what the
+  // sim would refuse anyway, at most BUILD_CAP of a building, the tier's own peace rules (grace, attackAge) for waves.
+  function learnedThink(macro, ctx) {
+    const { buildings, done, tc, vills, army, ships, roundId, home, enemies } = ctx;
+    if (macro.villager && tc && tc.queue.length < 2) trainVillager(tc);
+    const housesBuilding = buildings.filter(b => b.type === 'house' && !b.constructed).length;
+    if (macro.house && vills.length && me.popCap < popLimit(me.age) && housesBuilding < (roundId === 'deathmatch' ? 3 : 1)) {
+      tryBuild('house', vills, home);
+    }
+    const free = vills.filter(v => v.order.type !== 'build');
+    // In the scripted order: the base, then the age-up (it gets the resources first), then the era's buildings.
+    for (const type of BASE_BUILDS) if (macro[type]) learnedBuild(type, tc, buildings, vills, free, home);
+    bot.saving = !!macro.save && ageIndex(me.age) < AGES.length - 1;
+    if (macro.age && !ageUpProblem(game, pid)) cmd({ type: 'age' });
+    for (const type of ERA_BUILDS) if (macro[type]) learnedBuild(type, tc, buildings, vills, free, home);
+    if (tc) wallTowers(tc, free);
+    finishFoundations(buildings, vills);
+    if (!bot.saving) repairDamaged(done, vills, enemies);
+    if (!bot.saving) research(done);
+    if (macro.wonder) learnedBuild('wonder', tc, buildings, vills, free, home);
+    staffWonder(buildings, free);
+    learnedShares = macro.shares || null;
+    const idle = vills.filter(v => v.order.type === 'idle' && !hiding(v));
+    if (idle.length) assign(idle, vills, home, done);
+    rebalanceForAgeUp(vills, home, done);
+    if (macro.army) produceArmy(army, ships, vills, tc, done, macro.counter, roundId);
+    orderArmy(army, enemies, home, roundId, buildings, vills, macro);
+    navy(ships, done, buildings, free, enemies, home, roundId, army);
+  }
+  // Puts up one building of `type` where the scripted rules would; `gate` is the first missing building of the era.
+  function learnedBuild(type, tc, buildings, vills, free, home) {
+    if (type === 'gate') {
+      const missing = ageBuildings(me.age).filter(t => buildingCount(t) < 1);
+      if (missing.length) tryBuild(missing[0], free, home, Math.min(3, Math.floor(free.length / 4) || 1));
+      return;
+    }
+    if (buildingCount(type) >= buildCap(type)) return;
+    if (type === 'town_center') { if (!tc && vills.length) tryBuild(type, vills, home, Math.min(4, vills.length)); }
+    else if (type === 'granary') placeGranary(free, home);
+    else if (type === 'wonder') tryBuild(type, free, home, Math.min(10, free.length));
+    else if (type !== 'tower' || tc) tryBuild(type, free, home);
+  }
+  const buildCap = type => type === 'tower' ? settings.towers + 1 : BUILD_CAP[type] ?? 1;
+
+  // What the policy is shown each think: the bot's own lists and memory, and (for imitation) the scripted rules' intents.
+  function observation(ctx) {
+    let situationCache = null, intentsCache = null;
+    const situationOf = () => situationCache ??= situation(ctx);
+    return {
+      game, pid, me, bot, settings, difficulty, ctx, overSea,
+      get situation() { return situationOf(); },
+      intents: () => intentsCache ??= teacherIntents(ctx, situationOf()),
+    };
+  }
+  // Quantities the scripted rules and the policy's features both use, from the state at the start of the think.
+  function situation(ctx) {
+    const { buildings, done, tc, army, ships, vills, roundId, home } = ctx;
+    const count = {};
+    for (const b of buildings) count[b.type] = (count[b.type] || 0) + 1;
+    const dm = roundId === 'deathmatch', rush = roundId === 'wonder';
+    const roundCap = dm ? settings.dmArmy : settings.army;
+    const armyCap = Math.min(roundCap, overSea && !ships.some(u => u.cargo) ? 6 : Infinity);
+    const armyQueued = queuedUnits(done, unit => UNITS[unit].cls !== 'civ' && !UNITS[unit].naval);
+    const ours = [...buildings.map(centerOf), ...vills];
+    const threats = dangers.filter(e => sameLand(e, home) && (dist(e, home) < 14 || ours.some(o => dist(e, o) < 7)));
+    const base = dm ? settings.dmWave : settings.wave, most = Math.floor(0.9 * roundCap);
+    const sized = Math.min(Math.round(base * STRATEGIES[bot.strategy].size), Math.max(most, base));
+    const needWave = rush ? 5 : Math.max(5, sized);
+    const needTime = Math.max(settings.grace, rush ? 3600 : dm ? 9000 : settings.attackAt);
+    const ready = game.time >= Math.max(needTime, bot.restUntil) && ageIndex(me.age) >= ageIndex(settings.attackAge);
+    const out = bot.party ? army.filter(u => bot.party.has(u.id)) : army, centre = out.length ? centreOf(out) : home;
+    return {
+      count, armyCap, roundCap, armyQueued, armyCount: army.length + armyQueued, threats, needWave, needTime, ready,
+      out, centre, foes: dangers.filter(e => dist(e, centre) < 12), near: out.filter(u => dist(u, centre) < 12),
+      aboard: unitsAboard(), killAt: me.kills !== bot.kills ? game.time : bot.killAt, villagerTarget: villagerTarget(),
+      villagersQueued: queuedOfType(done, 'villager'), housesBuilding: buildings.filter(b => b.type === 'house' && !b.constructed).length,
+      leavesTower: leavesAgeUp(BUILDINGS.tower.cost), tcQueue: tc ? tc.queue.length : 0,
+    };
+  }
+  // The scripted rules' macro decisions for the state at the start of this think: the labels a learned policy imitates.
+  // Each mirrors the condition at its place in think() (trainVillagers, buildHouses, buildBase, advanceAge, ...), with
+  // the age a building needs added (tryBuild refuses it earlier). test/learned-bot.test.js checks they agree.
+  function teacherIntents(ctx, sit) {
+    const { tc, vills, army, roundId, enemies } = ctx;
+    const age = ageIndex(me.age), n = type => sit.count[type] || 0, dm = roundId === 'deathmatch';
+    const pre = !me.ageUp && age < AGES.length - 1
+      && vills.length >= (roundId === 'wonder' ? 5 : Math.min(9, settings.villagers * 0.5));
+    const problem = pre ? ageUpProblem(game, pid) : 'not now';
+    // advanceAge runs before the era's buildings: an age-up it starts this think already counts for the Market.
+    const save = pre && age === 0 && problem === 'resources', agingNow = !!me.ageUp || (pre && !problem);
+    const required = ageBuildings(me.age), missing = required.filter(type => n(type) < 1);
+    const dmProduction = dm && vills.length >= 5, plan = STRATEGIES[bot.strategy];
+    const stalled = game.time - bot.waveAt >= plan.retreat && game.time - sit.killAt >= 1200;
+    const losing = !bot.march && sit.foes.length > 0 && (power(sit.foes) > 1.3 * power(sit.near)
+      || (sit.out.length * 2 < bot.waveSize && sit.foes.length >= sit.out.length));
+    const shares = vills.length < 12 || age === 0 ? EARLY_SHARE : SHARE;
+    const builds = {
+      town_center: !tc && !n('town_center') && vills.length > 0,
+      barracks: (vills.length >= 5 && n('barracks') < 1) || (dmProduction && n('barracks') < 4)
+        || (difficulty === 'hard' && vills.length >= 14 && n('barracks') < 2),
+      storage_pit: vills.length >= 7 && n('storage_pit') < 1,
+      granary: ((me.ageUp && age >= 1) || age >= 2) && n('granary') < 1 && roundId !== 'wonder',
+      archery_range: age >= 1 && (n('archery_range') < 1 || (dmProduction && n('barracks') >= 4 && n('archery_range') < 2)),
+      stable: age >= 1 && (n('stable') < 1
+        || (dmProduction && n('barracks') >= 4 && n('archery_range') >= 2 && n('stable') < 2)),
+      market: age >= 1 && n('market') < 1 && (agingNow || age >= 2),
+      government_center: age >= 2 && n('government_center') < 1 && roundId !== 'wonder',
+      tower: !!tc && n('tower') < settings.towers && sit.leavesTower,
+      gate: (age >= ageIndex('iron') || (me.age === 'bronze' && roundId !== 'wonder')) && missing.length > 0
+        && required.length - missing.length < ageUpNeed(me.age),
+      castle: roundId === 'kingdoms' && age >= ageIndex('medieval') && !n('castle'),
+      wonder: roundId === 'wonder' && age >= 2 && n('wonder') < 1 && vills.length >= 8,
+    };
+    for (const type of BUILD_INTENTS) {
+      if (type !== 'gate' && ageIndex(BUILDINGS[type].age) > age) builds[type] = false;
+    }
+    return {
+      villager: !!tc && !(bot.saving && vills.length >= 14) && vills.length + sit.villagersQueued < sit.villagerTarget
+        && tc.queue.length < 2,
+      house: me.popCap < popLimit(me.age) && me.pop + 3 >= me.popCap && sit.housesBuilding < (dm ? 3 : 1) && vills.length > 0,
+      save,
+      age: pre,
+      army: !save && sit.armyCount < sit.armyCap && (vills.length >= settings.villagers * 0.6 || dm || roundId === 'wonder'),
+      attack: army.length > 0 && !bot.waveActive && sit.ready && !sit.threats.length && army.length >= sit.needWave,
+      retreat: army.length > 0 && bot.waveActive && !sit.aboard && !overSea && roundId !== 'wonder'
+        && !!(losing || (plan.retreat && (stalled || sit.out.length * 2 < bot.waveSize))),
+      ...builds,
+      counter: dominantEnemyClass(enemies) || 'default',
+      shares: dm ? { food: 0.5, wood: 0.5, gold: 0, stone: 0 } : { ...shares },
+    };
   }
 
   // ---- staying alive ----
@@ -472,6 +627,9 @@ export function createBot(game, pid, difficulty = 'medium') {
     if (!tc || (bot.saving && vills.length >= 14)) return;
     const queued = queuedOfType(done, 'villager');
     if (vills.length + queued >= villagerTarget() || tc.queue.length >= 2) return;
+    trainVillager(tc);
+  }
+  function trainVillager(tc) {
     if (canAfford(me, UNITS.villager.cost) && me.pop < me.popCap) cmd({ type: 'train', buildingId: tc.id, unit: 'villager' });
   }
   function buildHouses(buildings, vills, home, roundId) {
@@ -497,6 +655,9 @@ export function createBot(game, pid, difficulty = 'medium') {
   function buildGranary(free, home, roundId) {
     const bronzePaidFor = (me.ageUp && ageIndex(me.age) >= 1) || ageIndex(me.age) >= 2;
     if (!bronzePaidFor || buildingCount('granary') >= 1 || roundId === 'wonder') return;
+    placeGranary(free, home);
+  }
+  function placeGranary(free, home) {
     const berries = game.knownResources(pid).filter(r => r.type === 'berry' && r.amount > 0 && dist(r, home) <= 12);
     const berry = nearestFirst(berries, home)[0];
     tryBuild('granary', free, berry || home);
@@ -562,7 +723,10 @@ export function createBot(game, pid, difficulty = 'medium') {
     if (ageIndex(me.age) >= 2 && buildingCount('wonder') < 1 && vills.length >= 8) {
       tryBuild('wonder', free, home, Math.min(10, free.length));
     }
-    // Everyone helps build the Wonder.
+    staffWonder(buildings, free);
+  }
+  // Everyone helps build the Wonder.
+  function staffWonder(buildings, free) {
     const wonder = buildings.find(b => b.type === 'wonder' && !b.constructed);
     if (!wonder) return;
     const helpers = free.filter(v => v.order.type !== 'build').slice(0, 12).map(v => v.id);
@@ -588,17 +752,24 @@ export function createBot(game, pid, difficulty = 'medium') {
   function trainArmy(army, ships, vills, tc, done, enemies, roundId) {
     // Across the sea nobody can land before they have a Transport Ship: until ours is out, keep a small home guard and
     // put the rest into reaching the Dock's age (a full army would only wait on the beach).
-    const roundCap = roundId === 'deathmatch' ? settings.dmArmy : settings.army;
-    const armyCap = Math.min(roundCap, overSea && !ships.some(u => u.cargo) ? 6 : Infinity);
-    const armyCount = army.length + queuedUnits(done, unit => UNITS[unit].cls !== 'civ' && !UNITS[unit].naval);
+    const { armyCap, armyCount } = armyLimits(army, ships, done, roundId);
     if (bot.saving || armyCount >= armyCap) return;
     if (!(vills.length >= settings.villagers * 0.6 || roundId === 'deathmatch' || roundId === 'wonder')) return;
+    produceArmy(army, ships, vills, tc, done, dominantEnemyClass(enemies), roundId); // counter-pick against what we can see
+  }
+  function armyLimits(army, ships, done, roundId) {
+    const roundCap = roundId === 'deathmatch' ? settings.dmArmy : settings.army;
+    const armyCap = Math.min(roundCap, overSea && !ships.some(u => u.cargo) ? 6 : Infinity);
+    return { armyCap, armyCount: army.length + queuedUnits(done, unit => UNITS[unit].cls !== 'civ' && !UNITS[unit].naval) };
+  }
+  // Trains soldiers at every production building with room, the best unit against enemyClass first.
+  function produceArmy(army, ships, vills, tc, done, enemyClass, roundId) {
+    const { armyCap, armyCount } = armyLimits(army, ships, done, roundId);
     // Villagers lost (killed, or never trained for want of room): soldiers leave the last few places for their
     // replacements (every place they need once Houses can add no more), so a full army never stops the Town Center
     // putting the economy back.
     const missing = Math.max(0, tc ? villagerTarget() - vills.length - queuedOfType(done, 'villager') : 0);
     const room = me.popCap - (me.popCap >= popLimit(me.age) ? missing : Math.min(3, missing));
-    const enemyClass = dominantEnemyClass(enemies); // counter-pick against what we can see
     for (const { building, unit } of productionPicks(done, enemyClass, roundId)) {
       if (me.pop >= room) break;
       if (shouldTrain(unit, army, done, armyCount, armyCap)) cmd({ type: 'train', buildingId: building.id, unit });
@@ -909,13 +1080,15 @@ export function createBot(game, pid, difficulty = 'medium') {
     }
     return false;
   }
+  // The policy's split of the villagers between the resources this think (null: the scripted SHARE / EARLY_SHARE).
+  let learnedShares = null;
   // Sends idle villagers to work. force: the resource kind to send them to instead of the one furthest below its share.
   function assign(idle, vills, home, done, force) {
     const gatherers = { food: 0, wood: 0, gold: 0, stone: 0 };
     for (const v of vills) if (v.order.type === 'gather') gatherers[v.order.kind]++;
     // nothing across the sea, nor where enemy soldiers are
     const known = game.knownResources(pid).filter(r => sameLand(r, home) && !dangerNear(r, 7));
-    const shares = vills.length < 12 || ageIndex(me.age) === 0 ? EARLY_SHARE : SHARE;
+    const shares = learnedShares || (vills.length < 12 || ageIndex(me.age) === 0 ? EARLY_SHARE : SHARE);
     const total = vills.length || 1;
     for (const villager of idle) {
       const kind = force || neediestKind(gatherers, shares, total);
@@ -996,13 +1169,13 @@ export function createBot(game, pid, difficulty = 'medium') {
   }
 
   // ---- military orders ----
-  function orderArmy(army, enemies, home, roundId, buildings, vills) {
+  function orderArmy(army, enemies, home, roundId, buildings, vills, macro = null) {
     if (!army.length) return;
     let idle = army.filter(u => u.order.type === 'idle'); // taken before the relic runners get their orders
     if (roundId === 'relics') sendRelicRunners(army);
     const defending = defendHome(army, idle, home, buildings, vills);
     if (defending) idle = idle.filter(u => !defending.has(u.id));
-    if (!updateWave(army, roundId, home, !!defending)) return;
+    if (!updateWave(army, roundId, home, !!defending, macro)) return;
     const party = bot.party ? army.filter(u => bot.party.has(u.id)) : army, out = party.length ? party : army;
     const centre = centreOf(out);
     if (bot.march && marching(out, enemies, centre)) return;
@@ -1114,7 +1287,8 @@ export function createBot(game, pid, difficulty = 'medium') {
   // attacking us), ends it when the army is nearly gone, when it is losing (the enemy soldiers around it clearly
   // stronger, or half of it lost and they at least as many) or a raid pulls back, and then picks the next wave's plan.
   // Returns whether a wave is on.
-  function updateWave(army, roundId, home, defending) {
+  // macro: a policy's decisions (attack, retreat) in place of the scripted ones; it keeps the tier's peace rules.
+  function updateWave(army, roundId, home, defending, macro = null) {
     const rush = roundId === 'wonder'; // contest the Wonder while it is being built
     // Death Match: whoever attacks piecemeal loses to defenders, so wait for a big army (bigger for harder bots)
     const base = roundId === 'deathmatch' ? settings.dmWave : settings.wave;
@@ -1123,7 +1297,11 @@ export function createBot(game, pid, difficulty = 'medium') {
     const needWave = rush ? 5 : Math.max(5, sized);
     const needTime = Math.max(settings.grace, rush ? 3600 : roundId === 'deathmatch' ? 9000 : settings.attackAt);
     const ready = game.time >= Math.max(needTime, bot.restUntil) && ageIndex(me.age) >= ageIndex(settings.attackAge);
-    if (!bot.waveActive && ready && !defending && army.length >= needWave) {
+    const start = macro
+      ? macro.attack && army.length >= 5 && game.time >= Math.max(settings.grace, bot.restUntil)
+        && ageIndex(me.age) >= ageIndex(settings.attackAge)
+      : ready && !defending && army.length >= needWave;
+    if (!bot.waveActive && start) {
       bot.waveActive = true;
       bot.waveAt = game.time;
       bot.waveSize = army.length;
@@ -1141,7 +1319,8 @@ export function createBot(game, pid, difficulty = 'medium') {
     const foes = dangers.filter(e => dist(e, centre) < 12), ours = out.filter(u => dist(u, centre) < 12);
     const losing = !bot.march && foes.length
       && (power(foes) > 1.3 * power(ours) || (out.length * 2 < bot.waveSize && foes.length >= out.length));
-    const pullBack = !aboard && !overSea && !rush && (losing || (plan.retreat && (stalled || out.length * 2 < bot.waveSize)));
+    const pullBack = !aboard && !overSea && !rush
+      && (macro ? !!macro.retreat : losing || (plan.retreat && (stalled || out.length * 2 < bot.waveSize)));
     if (pullBack) endWave(home, 1200); // a minute to regroup
     else if (army.length + aboard < 3) endWave(home, 0, false); // a wave at sea is still a wave
     return bot.waveActive;

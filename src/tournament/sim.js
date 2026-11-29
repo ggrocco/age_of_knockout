@@ -5,11 +5,16 @@ import { roundById } from '../rounds/index.js';
 import { popLimit } from '../data/ages.js';
 
 // opts.mapType: 'rivers' (default) or 'islands'; opts.limit: stop after this many ticks; opts.keepGame: return the game too.
+// opts.makeBot(game, pid, difficulty): the bot for each side (default: the scripted createBot); opts.workRate: each
+// side's starting work rate instead of the tiers' handicaps.
 export function simulateMatch(roundId, seed, diffs = ['medium', 'medium'], opts = {}) {
   const rules = roundById(roundId);
   diffs = Array.from({ length: rules.playerCount ?? 2 }, (_, pid) => diffs[pid] ?? diffs[diffs.length - 1]);
-  const game = createGame({ seed, rules, mapType: opts.mapType, ...matchOptions(diffs, { timeLimit: opts.timeLimit }) });
-  const bots = game.players.map(p => createBot(game, p.id, diffs[p.id]));
+  const options = matchOptions(diffs, { timeLimit: opts.timeLimit });
+  if (opts.workRate) options.workRate = diffs.map((tier, pid) => opts.workRate[pid] ?? options.workRate[pid]);
+  const game = createGame({ seed, rules, mapType: opts.mapType, ...options });
+  const makeBot = opts.makeBot || ((g, pid, tier) => createBot(g, pid, tier));
+  const bots = game.players.map(p => makeBot(game, p.id, diffs[p.id]));
   const out = { ended: false, winner: null, reason: null, ticks: 0, errors: [], maxRejects: 0, cap: game.capTicks };
   try {
     play(game, bots, diffs, opts.limit || game.capTicks + 50, out.errors);

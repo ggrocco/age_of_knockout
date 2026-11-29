@@ -15,8 +15,8 @@ export default [
       'no-empty': ['error', { allowEmptyCatch: true }],
     },
   },
-  { files: ['**/*.js'], ignores: [...headless, 'serve.js', 'eslint.config.js', 'test/**'], languageOptions: { globals: globals.browser } },
+  { files: ['**/*.js'], ignores: [...headless, 'serve.js', 'eslint.config.js', 'test/**', 'scripts/**'], languageOptions: { globals: globals.browser } },
   { files: headless, languageOptions: { globals: globals['shared-node-browser'] } },
   { files: ['src/tournament/worker.js'], languageOptions: { globals: globals.worker } },
-  { files: ['serve.js', 'eslint.config.js', 'test/**'], languageOptions: { globals: globals.node } },
+  { files: ['serve.js', 'eslint.config.js', 'test/**', 'scripts/**'], languageOptions: { globals: globals.node } },
 ];
