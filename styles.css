@@ -441,6 +441,8 @@ body.touch #info { padding-right: 38px; }
 .info-close:active { background: rgb(255 255 255 / .2); }
 /* Full screen and Install as an app buttons (main menu on phones, and the in-game menu). */
 .screen-btns, .screen-row { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
+.screen-btn { display:inline-flex; align-items:center; justify-content:center; gap:9px; }
+.screen-btn .btn-icon { flex:none; width:1.25em; height:1.25em; color:#e6c679; }
 #gamemenu .screen-btns .screen-btn { flex:1 1 140px; width:auto; padding:6px 10px; }
 /* The install guide: browser tabs, then the steps as illustrated cards (two across on a phone). */
 #install-guide { width:min(860px, calc(100vw - 20px)); max-height:calc(100dvh - 20px); padding:18px 18px 16px; color:var(--parch); }

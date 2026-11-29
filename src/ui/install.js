@@ -26,15 +26,24 @@ export async function promptInstall() {
   changed();
 }
 
+// Button icons, drawn in SVG: symbol characters such as U+2B73 or U+26F6 are missing from iPhone fonts and show as
+// an empty box there.
+const icon = paths => '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none"'
+  + ` stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+// A phone with an arrow coming down onto its screen.
+const INSTALL_ICON = icon('<rect x="5.5" y="2" width="13" height="20" rx="3"/><path d="M12 6.5v8M8.5 11l3.5 3.5 3.5-3.5M10.5 18.5h3"/>');
+// The four corners of a full screen.
+const FULLSCREEN_ICON = icon('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>');
+
 // The menus' screen buttons: full screen where the browser can do it, and Install (Chrome's prompt) or the
 // step-by-step guide on phones. Nothing once the game already runs from the Home Screen.
 export function screenControlsHtml(touch) {
   const mode = fullscreenMode();
   if (mode === 'installed') return '';
   const buttons = [];
-  if (mode === 'api') buttons.push(`<button class="btn screen-btn" data-fullscreen="1" aria-pressed="${isFullscreen()}">&#x26F6; ${fullscreenLabel(isFullscreen())}</button>`);
-  if (installEvent) buttons.push('<button class="btn screen-btn" data-install="prompt">&#x2B73; Install app</button>');
-  else if (touch || mode === 'homescreen') buttons.push('<button class="btn screen-btn" data-install="guide">&#x2B73; Install as an app</button>');
+  if (mode === 'api') buttons.push(`<button class="btn screen-btn" data-fullscreen="1" aria-pressed="${isFullscreen()}">${FULLSCREEN_ICON}${fullscreenLabel(isFullscreen())}</button>`);
+  if (installEvent) buttons.push(`<button class="btn screen-btn" data-install="prompt">${INSTALL_ICON}Install app</button>`);
+  else if (touch || mode === 'homescreen') buttons.push(`<button class="btn screen-btn" data-install="guide">${INSTALL_ICON}Install as an app</button>`);
   return buttons.join('');
 }
 
