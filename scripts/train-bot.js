@@ -3,6 +3,7 @@
 //   node scripts/train-bot.js                 # the full run (about 15-25 minutes on 4 cores)
 //   node scripts/train-bot.js --quick         # a small run to check the pipeline (a couple of minutes)
 //   node scripts/train-bot.js --out path.js   # write the model somewhere else
+//   node scripts/train-bot.js --evaluate src/ai/learned/model.js   # only play a trained model against the scripted bot
 //   options: --matches N --valid N --dagger ROUNDS --dagger-matches N --eval N --epochs N --hidden 96,96 --seed N
 //
 // 1. Behaviour cloning: headless bot-vs-bot matches of every round, map type and tier, with the scripted bot's size
@@ -175,4 +176,12 @@ function write(net, summary) {
     + `export const MODEL = ${JSON.stringify(stored, null, 1)};\n`);
 }
 
-main().catch(error => { console.error(error); process.exit(1); });
+// --evaluate path/to/model.js: only the last step, for a model already trained.
+async function evaluateOnly(path) {
+  const { MODEL } = await import(new URL(path, `file://${process.cwd()}/`).href);
+  log(`evaluation of ${path}: ${OPTS.evalMatches} matches, net vs the scripted bot of the same tier`);
+  const jobs = makeJobs('eval', OPTS.evalMatches, 50000), results = await runJobs(jobs, MODEL);
+  log('  ', JSON.stringify(matchReport(results.map((r, i) => ({ ...r, learned: jobs[i].learned.indexOf(true) })))));
+}
+
+(args.evaluate ? evaluateOnly(args.evaluate) : main()).catch(error => { console.error(error); process.exit(1); });
