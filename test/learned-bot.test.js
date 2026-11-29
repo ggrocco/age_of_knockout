@@ -103,11 +103,11 @@ test('a learned bot climbs the ages and attacks, and keeps the tier\'s peace rul
     const game = createGame({ seed: 1, rules: roundById('conquest'), ...matchOptions([null, tier]) });
     const bot = learned(game, 1, tier), every = THINK_EVERY[tier], ages = {};
     let wave = null;
-    while (game.time < 30000 && wave === null) {
+    while (game.time < 30000 && !(wave && ages.bronze)) {
       game.tick();
       if (game.time % every === 3 % every) bot.think();
       ages[game.players[1].age] ??= game.time;
-      if (bot.waveActive) wave = { at: game.time, age: game.players[1].age };
+      if (bot.waveActive && !wave) wave = { at: game.time, age: game.players[1].age };
     }
     if (tier === 'relaxed') assert.ok(wave === null || (wave.at >= DIFF.relaxed.grace && ageIndex(wave.age) >= ageIndex('bronze')));
     else {
