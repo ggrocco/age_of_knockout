@@ -162,6 +162,10 @@ body.touch #tip { display:none; }
 #toast { position:absolute; left:50%; bottom:186px; transform:translateX(-50%); background:var(--glass); border:1px solid var(--bronze); padding:7px 16px; border-radius:8px; box-shadow:var(--edge), 0 6px 20px rgb(0 0 0 / .45); text-shadow:var(--legible); opacity:0; transition:opacity .25s; pointer-events:none; z-index:6; }
 #toast.show { opacity:1; }
 #dragbox { position:fixed; border:1px solid #4ade80; background:#4ade8022; z-index:4; pointer-events:none; }
+/* Phone: the ring round a held finger, ready to drag a selection box */
+#dragbox.arm { border:3px solid #4ade80; border-radius:50%; background:#4ade802e; box-shadow:0 0 0 2px rgb(0 0 0 / .35), 0 0 14px #4ade80aa; animation:hold-arm .16s ease-out; }
+@keyframes hold-arm { from { transform:scale(.45); opacity:0; } }
+@media (prefers-reduced-motion: reduce) { #dragbox.arm { animation:none; } }
 .hidden { display:none !important; }
 /* Menus with no match behind them: a warm glow over a faint isometric lattice, the map grid, for the glass card to frost.
    Over a live match (the result screen) the screen is only a scrim, so the final battlefield shows through. */

@@ -302,3 +302,20 @@ Rulings:
   Red's strength against its band); Kingdom standings drop "(you)".
 - Not offered: the net on both sides in the browser (the pacer measures against Blue; `bot-sim.js ... learned` covers
   net vs net headlessly).
+
+Touch group selection without box mode (2026-11-30, owner request: selecting many units on the phone needed the box
+button switched on, and off again to pan, which made play slower): a finger held still for `HOLD_MS` = 300 ms and then
+dragged now draws the selection box; a quicker drag still pans, and a green ring shows under the finger once the hold
+has registered. Rulings: the hold is measured by the touch events' own `timeStamp` (when the finger moved), not by when
+the page handled them: headless Chromium showed a busy frame delaying the first `touchmove` past 300 ms and turning a
+quick pan into a box, and a slow frame on a phone would do the same. The ring's timer is cosmetic only; a ring shown late
+is removed when the drag turns out to be a pan. On touch, a box that catches none of the player's things keeps the
+current selection (it used to clear it), so a hold meant as a pan costs nothing; the panel's x still deselects. The box
+button now arms one box and switches itself off. No hold box while placing a building (the drag moves the ghost) or a
+wall. A still press of 300-500 ms still taps, as before. Desktop is unchanged.
+Checks: npm test (new `test/touch-select.test.js`, 10 cases through the real touch handlers, including both busy-frame
+orders; the three behaviour cases fail on the old input module), npm run lint. Headless Chromium at 402x874 with CDP
+touch events carrying real timestamps: a quick drag pans and selects nothing, hold-then-drag shows the ring, then the box,
+then "3 selected / 3 x Villager" without the camera moving, the box button lights, boxes once and goes dark; the menu's
+Controls list shows the new line; console clean. phone-shots.js: all four layouts pass and were inspected. Not verified:
+a physical iPhone (how 300 ms feels under a real finger, and that Safari's touch `timeStamp` behaves like Chromium's).
