@@ -18,6 +18,7 @@ import { roundLimitText, TIME_LIMIT_RULE, NO_TIME_LIMIT_RULE } from './ui/tips.j
 import { MAX_TIME_LIMIT, readTimeLimit } from './time-limit.js';
 import { MAP_TYPES, MAP_NAME, MAP_DESC, readMapType } from './map-type.js';
 import { onInstallChange, screenControlsHtml } from './ui/install.js';
+import { watchSides, watchResult } from './ui/watch.js';
 
 // Keep this setup tied to its public challenge link.
 const FEATURED_CHALLENGE = {
@@ -28,6 +29,8 @@ const FEATURED_CHALLENGE = {
 };
 const MENU_IMAGE = new URL('./assets/industrial-town.webp', import.meta.url).href;
 const params = new URLSearchParams(location.search), AUTO = params.get('autotour') === '1';
+// ?watch=1: a bot plays your side too and you only watch (src/ui/watch.js): no fog, every unit shown, no commands.
+const WATCH = params.get('watch') === '1';
 // ?seed=N replays a map; otherwise every tournament and quick match gets a fresh map and start position.
 const pickSeed = () => +params.get('seed') || 1 + Math.floor(Math.random() * 100000);
 const TOUCH = params.get('touch') === '1' || matchMedia('(pointer: coarse)').matches;
@@ -261,6 +264,7 @@ function resetUiFor(game, view) {
   ui.wallStart = ui.wallEnd = null;
   ui.paused = false;
   ui.spectating = false;
+  ui.watching = null;
   ui.defeatOpen = false;
   ui.minimap = createMinimap(document.getElementById('minimap'), game, view);
 }
@@ -269,7 +273,7 @@ function startMatch({ roundId, seed, oppDiff, label, onEnd, minutes = timeLimit,
   endMatch();
   document.body.classList.add('ingame');
   // botDiff: the bot that drives player 0 in autoplay/test modes
-  const botDiff = params.get('bot') || 'hard', autoplay = !challenge && (params.get('autoplay') === '1' || AUTO);
+  const botDiff = params.get('bot') || 'hard', autoplay = !challenge && (params.get('autoplay') === '1' || AUTO || WATCH);
   const round = roundById(roundId), count = round.playerCount ?? 2;
   const rules = challenge ? { ...round, name: challenge.name, desc: challenge.desc, deadline: challenge.deadline } : round;
   const difficulties = Array.from({ length: count }, (_, pid) => pid === 0 ? (autoplay ? botDiff : null) : oppDiff);
@@ -305,6 +309,10 @@ function startMatch({ roundId, seed, oppDiff, label, onEnd, minutes = timeLimit,
   };
   app.onResize = () => { view.resize(); };
   window.addEventListener('resize', app.onResize);
+  if (WATCH && autoplay) {
+    ui.watching = match.watching = watchSides(bots);
+    enableSpectating(match);
+  }
   match.loop = now => frame(match, now);
   match.raf = requestAnimationFrame(match.loop);
   hide();
@@ -337,20 +345,27 @@ const REASON = {
   'both kings fell': () => 'Both kings fell; decided on score.',
 };
 const elapsedTime = time => `${Math.floor(time / 1200)}m ${Math.floor(time / 20) % 60}s`;
-function resultStats(game, bots = []) {
+function resultStats(game, bots = [], watching = false) {
   const you = game.players[0], paced = bots.find(bot => bot.pacer);
+  const score = ` &middot; score ${scoreOf(game, 0).toFixed(0)} vs ${scoreOf(game, 1).toFixed(0)}`;
+  if (watching) {
+    const them = game.players[1];
+    return `Time ${elapsedTime(game.time)} &middot; kills Blue ${you.kills}, Red ${them.kills}` + score
+      + (paced ? ` &middot; Red strength ${percent(paced.pacer.ratio)}% of Blue's (${paced.difficulty} band ${bandText(paced.difficulty)})` : '');
+  }
   return `Time ${elapsedTime(game.time)}`
-    + ` &middot; your kills ${you.kills}, buildings destroyed ${you.bdestroyed}`
-    + ` &middot; score ${scoreOf(game, 0).toFixed(0)} vs ${scoreOf(game, 1).toFixed(0)}`
+    + ` &middot; your kills ${you.kills}, buildings destroyed ${you.bdestroyed}` + score
     + (paced ? ` &middot; opponent strength ${percent(paced.pacer.ratio)}% of yours (${tierText(paced.difficulty)})` : '');
 }
 function showResult(match) {
   if (match.challenge) return showChallengeResult(match);
   if (match.game.rules.id === 'kingdoms') return showKingdomResult(match);
   const result = match.game.result, won = result.winner === 0;
-  const reason = (REASON[result.reason] || (() => result.reason))(won);
-  show(`<div class="card"><h1 class="${won ? 'win' : 'lose'}">${won ? 'Victory' : 'Defeat'}</h1><p>${reason}</p>`
-    + `<p><small>${resultStats(match.game, match.bots)}</small></p>`
+  const neutral = match.watching && watchResult(result, match.watching, reason => (REASON[reason] || (() => reason))());
+  const reason = neutral ? neutral.reason : (REASON[result.reason] || (() => result.reason))(won);
+  const heading = neutral ? `<h1 class="win">${neutral.title}</h1>` : `<h1 class="${won ? 'win' : 'lose'}">${won ? 'Victory' : 'Defeat'}</h1>`;
+  show(`<div class="card">${heading}<p>${reason}</p>` + (neutral ? `<p>${neutral.lineup}</p>` : '')
+    + `<p><small>${resultStats(match.game, match.bots, !!neutral)}</small></p>`
     + `<button class="btn" data-auto id="cont">${match.onEnd ? 'Continue' : 'Back to menu'}</button></div>`);
   document.getElementById('cont').onclick = () => {
     if (app.match === match) endMatch();
@@ -424,11 +439,11 @@ function showConquered(match) {
 
 function showKingdomResult(match) {
   const { game } = match, { winner, reason } = game.result;
-  const title = winner === null ? 'Draw' : winner === 0 ? 'Victory' : `${TEAMS[winner].name} wins`;
+  const title = winner === null ? 'Draw' : winner === 0 && !match.watching ? 'Victory' : `${TEAMS[winner].name} wins`;
   const verdict = reason === 'territory' ? 'Time expired: territory decides, with game score breaking territory ties.'
     : winner === null ? 'Every civilization fell.' : 'One civilization remains.';
-  show(`<div class="card"><h1 class="${winner === 0 ? 'win' : 'lose'}">${title}</h1><p>${verdict}</p>`
-    + `<div class="kingdom-final">${kingdomStandingsHtml(game, true)}</div>`
+  show(`<div class="card"><h1 class="${winner === 0 || match.watching ? 'win' : 'lose'}">${title}</h1><p>${verdict}</p>`
+    + `<div class="kingdom-final">${kingdomStandingsHtml(game, true, match.watching ? null : 0)}</div>`
     + '<button class="btn" data-auto id="kingdom-back">Back to menu</button></div>');
   document.getElementById('kingdom-back').onclick = () => { endMatch(); menu(); };
 }

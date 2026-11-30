@@ -420,6 +420,10 @@ scripted bot in `src/ai/bot.js`:
 - **Difficulty** (`src/ai/learned/pacer.js`): every 10 seconds the opponent compares its strength with yours and
   works faster or slower, and aims for a bigger or smaller economy and army, to stay in its tier's band.
 
+To watch the neural net play a level, open `?round=1&opp=hard&watch=1&speed=4` (any `opp` level, any round, or
+`?mode=kingdoms&opp=medium&watch=1` for three nets at once): Red is the net and Blue the scripted bot it measures its
+strength against.
+
 The scripted bot still plays the off-screen bracket matches and your side with `&autoplay=1`. `node scripts/pace-check.js 3`
 plays the learned opponent of each tier against scripted stand-ins of different strengths and prints how much of the
 time it stayed in its band.
@@ -478,6 +482,7 @@ Static model and contact-shadow transforms stay on the GPU until they change. Bu
 | `?map=rivers\|islands` | Map type, overriding the saved menu pick (default Rivers) |
 | `&speed=N` | Game speed multiplier |
 | `&autoplay=1` | A bot plays your side; `&bot=easy\|medium\|hard` sets its difficulty (default `hard`) |
+| `&watch=1` | Watch bots play every side (implies `autoplay`): no fog, every unit shown, no orders; the top bar names who plays each side (neural net or scripted bot, its level, Age and population, and the net's strength as a share of Blue's) |
 | `?autotour=1` | Whole tournament on autopilot |
 | `?level=relaxed\|normal\|hard` | Tournament difficulty, overriding the saved menu pick |
 | `?timeLimit=0..120` | Override the saved time limit in whole minutes; 0 = unlimited, default 25 |
