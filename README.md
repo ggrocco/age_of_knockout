@@ -284,7 +284,12 @@ Villagers deselect after a successful food, wood, gold or stone gathering order,
 or inspect something else. Moving, building and other tasks keep villagers selected.
 One finger drags the map, two fingers pinch-zoom and pan.
 
-Round buttons: next idle villager or Fishing Ship (badge = count), Town Center, box-select mode. The panel at the bottom
+**Selecting a group:** hold a finger still for a moment (a green ring appears under it), then drag a box around the
+units; a quick drag still pans. A box that catches none of your units leaves the selection as it was. Double-tap a unit
+to select every unit of that type on screen.
+
+Round buttons: next idle villager or Fishing Ship (badge = count), Town Center, box select (the next drag draws a box,
+then the button turns itself off). The panel at the bottom
 shows what is selected; its **&#x2715;** deselects, and it hides when nothing is selected. Building placement: tap or drag
 to position the ghost, then press Place. The menu button (top right) has pause, speed, graphics, full screen, install,
 resign and quit.

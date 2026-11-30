@@ -63,6 +63,10 @@ export function fishNear(game, point, playerId = 0, radius = FISH_SNAP) {
   return best;
 }
 
+// Phone: a finger held still this long before it drags draws a selection box instead of panning the map, so a group
+// is picked without turning box mode on first. A quicker drag still pans.
+export const HOLD_MS = 300;
+
 // Own, finished and damaged: villagers ordered onto it repair it (a Farm or Mine is gathered from instead).
 const repairable = target => target && target.kind === 'building' && target.owner === 0 && target.constructed
   && !target.gatherType && target.hp < target.maxHp;
@@ -111,12 +115,22 @@ export function createInput(ui) {
   };
   const showDragBox = (fromX, fromY, toX, toY) => {
     dragBox.classList.remove('hidden');
+    dragBox.classList.remove('arm');
     Object.assign(dragBox.style, {
       left: Math.min(fromX, toX) + 'px', top: Math.min(fromY, toY) + 'px',
       width: Math.abs(toX - fromX) + 'px', height: Math.abs(toY - fromY) + 'px',
     });
   };
-  const hideDragBox = () => dragBox.classList.add('hidden');
+  const hideDragBox = () => {
+    dragBox.classList.add('hidden');
+    dragBox.classList.remove('arm');
+  };
+  // Phone: the ring under a held finger that says the next drag draws a box.
+  const showHoldRing = (x, y) => {
+    dragBox.classList.remove('hidden');
+    dragBox.classList.add('arm');
+    Object.assign(dragBox.style, { left: x - 32 + 'px', top: y - 32 + 'px', width: '64px', height: '64px' });
+  };
   const keepPlacing = () => shiftDown && !ui.touch;
 
   // ----- shared logic -----
@@ -205,7 +219,8 @@ export function createInput(ui) {
     const result = orderAt(entity, ground, ids), at = result?.markAt ?? ground;
     if (result && result.ok && at) ui.marker(at.x, at.y);
   }
-  function boxSelect(x0, y0, x1, y1, additive) {
+  // The own entities a screen box selects: every unit in it, else its first building.
+  function boxPick(x0, y0, x1, y1) {
     const left = Math.min(x0, x1), right = Math.max(x0, x1), top = Math.min(y0, y1), bottom = Math.max(y0, y1);
     const inBox = entity => {
       const centre = entity.kind === 'building' ? { x: entity.x + entity.size / 2, y: entity.y + entity.size / 2 } : entity;
@@ -215,9 +230,19 @@ export function createInput(ui) {
     const mine = game().visibleEntities(0).filter(entity => entity.owner === 0 && inBox(entity));
     // Units win over buildings; with no unit in the box, the first building is picked.
     const units = mine.filter(entity => entity.kind === 'unit');
-    const picked = units.length ? units : mine.filter(entity => entity.kind === 'building').slice(0, 1);
+    return units.length ? units : mine.filter(entity => entity.kind === 'building').slice(0, 1);
+  }
+  function boxSelect(x0, y0, x1, y1, additive) {
+    const picked = boxPick(x0, y0, x1, y1);
     if (additive) for (const entity of picked) ui.sel.add(entity.id);
     else setSelection(picked.map(entity => entity.id));
+  }
+  // Phone: a box that catches none of the player's things leaves the selection alone (the panel's x deselects), so a
+  // hold that was meant as a pan costs nothing. Box mode lasts one box: the next drag pans again.
+  function touchBoxSelect(x0, y0, x1, y1) {
+    const picked = boxPick(x0, y0, x1, y1);
+    if (picked.length) setSelection(picked.map(entity => entity.id));
+    ui.boxMode = false;
   }
   function place(tile) {
     if (!tile) return;
@@ -444,15 +469,29 @@ export function createInput(ui) {
   minimapEl.addEventListener('touchmove', minimapTouch, { passive: false });
 
   // ----- touch (phone) -----
-  // 1 finger: tap = select / order, drag = pan (or box-select in box mode). 2 fingers: pinch-zoom + pan.
-  const gesture = { start: null, last: null, moved: false, pinch: null };
+  // 1 finger: tap = select / order, drag = pan; held still for HOLD_MS first (or in box mode), drag = box-select.
+  // 2 fingers: pinch-zoom + pan.
+  // box: this drag draws a box, decided when the finger starts to move; holdTimer shows the ring under a held finger.
+  const gesture = { start: null, last: null, moved: false, pinch: null, box: false, holdTimer: 0 };
   const touchPoints = e => [...e.touches].map(touch => ({ x: touch.clientX, y: touch.clientY }));
+  const stampOf = e => e.timeStamp || performance.now(); // when the finger did it
   const pinchOf = (a, b) => ({ distance: Math.hypot(a.x - b.x, a.y - b.y), centre: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } });
+  const cancelHold = () => {
+    clearTimeout(gesture.holdTimer);
+    gesture.holdTimer = 0;
+  };
   const resetGesture = () => {
+    cancelHold();
     gesture.start = null;
     gesture.pinch = null;
     gesture.moved = false;
+    gesture.box = false;
   };
+  function armHold() {
+    gesture.holdTimer = 0;
+    if (!ui.game || !gesture.start || gesture.moved || gesture.pinch || ui.placing) return;
+    showHoldRing(gesture.start.x, gesture.start.y);
+  }
   function panBy(prev, cur) { // keep the world point under the finger fixed
     const view = ui.view, from = view.pickGround(prev.x, prev.y), to = view.pickGround(cur.x, cur.y);
     if (!from || !to) return;
@@ -483,17 +522,19 @@ export function createInput(ui) {
     if (!ui.game) return;
     const points = touchPoints(e);
     if (points.length >= 2) {
+      cancelHold();
       gesture.moved = true;
+      gesture.box = false;
       hideDragBox();
       const [a, b] = points;
       gesture.pinch = pinchOf(a, b);
       gesture.last = null;
       return;
     }
-    gesture.start = { ...points[0], t: performance.now() };
+    resetGesture();
+    gesture.start = { ...points[0], t: performance.now(), stamp: stampOf(e) };
     gesture.last = points[0];
-    gesture.moved = false;
-    gesture.pinch = null;
+    if (!ui.placing && !ui.boxMode) gesture.holdTimer = setTimeout(armHold, HOLD_MS);
     // a wall end is set only by a finished tap (touchEnd), so pans and pinches leave it alone
     if (ui.placing && ui.placing !== 'wall') setPlaceTile(points[0].x, points[0].y);
   }, { passive: false });
@@ -522,10 +563,17 @@ export function createInput(ui) {
     }
     if (points.length !== 1 || !gesture.start) return;
     const cur = points[0], start = gesture.start;
-    if (!gesture.moved && Math.hypot(cur.x - start.x, cur.y - start.y) > 10) gesture.moved = true;
+    if (!gesture.moved && Math.hypot(cur.x - start.x, cur.y - start.y) > 10) {
+      gesture.moved = true;
+      // Timed by the touch events themselves, not by when they are handled: a busy frame can hold back a quick drag's
+      // first move (or the ring's timer), and that must not turn the drag into a box.
+      gesture.box = !ui.placing && (ui.boxMode || stampOf(e) - start.stamp >= HOLD_MS);
+      cancelHold();
+      if (!gesture.box) hideDragBox(); // a ring shown late, after the finger had already moved
+    }
     if (!gesture.moved) return;
     if (ui.placing && ui.placing !== 'wall') setPlaceTile(cur.x, cur.y);
-    else if (ui.boxMode && !ui.placing) showDragBox(start.x, start.y, cur.x, cur.y);
+    else if (gesture.box) showDragBox(start.x, start.y, cur.x, cur.y);
     else panBy(gesture.last, cur);
     gesture.last = cur;
   }, { passive: false });
@@ -533,15 +581,17 @@ export function createInput(ui) {
     e.preventDefault();
     hideDragBox();
     if (e.touches.length > 0) { // one finger of a gesture lifted
+      cancelHold();
       gesture.pinch = null;
       gesture.moved = true;
+      gesture.box = false;
       gesture.start = null;
       return;
     }
     if (gesture.start && ui.game) {
       const start = gesture.start, last = gesture.last || start;
       if (!gesture.moved && performance.now() - start.t < 500) tap(start.x, start.y);
-      else if (gesture.moved && ui.boxMode && !ui.placing) boxSelect(start.x, start.y, last.x, last.y, false);
+      else if (gesture.moved && gesture.box && !ui.placing) touchBoxSelect(start.x, start.y, last.x, last.y);
     }
     resetGesture();
   };

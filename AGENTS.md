@@ -70,6 +70,11 @@ selected. Failed orders and villagers skipped by a partial group order preserve 
 keeps placement active for further foundations.
 Other unit types stay selected. `issueOrder` inside `src/ui/input.js` applies this input-only selection rule.
 
+Touch group selection: a one-finger drag pans, but a finger held still for `HOLD_MS` (300 ms, measured by the touch
+events' own `timeStamp`, so a slow frame cannot turn a quick pan into a box) before it moves draws a selection box; a
+ring shows under the held finger. The box button arms a single box and then turns itself off. A touch box that catches
+none of the player's things keeps the current selection.
+
 Building deletion (Delete tile and Delete/Backspace shortcuts) always opens an explicit Cancel/Delete dialog on
 desktop and touch. The match pauses while it is open and restores its previous pause state on close. The shared
 `requestBuildingDeletion` in `src/ui/input.js` rechecks the match and target before issuing the delete command.
