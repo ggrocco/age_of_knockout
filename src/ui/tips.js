@@ -1,11 +1,12 @@
 // Hover descriptions and cost chips for the command tiles. DOM-free (returns HTML strings) so it is unit-testable.
 import { UNITS } from '../data/units.js';
-import { BUILDINGS } from '../data/buildings.js';
+import { BUILDINGS, workSpeed } from '../data/buildings.js';
 import { TECHS } from '../data/techs.js';
 import { farmStats } from '../data/farms.js';
 import { AGES, AGE_COST, AGE_POP_LIMIT, ageTitle } from '../data/ages.js';
 import { WONDER_TICKS, RELIC_TICKS } from '../rounds/index.js';
 import { ageUpNeed } from '../sim/commands.js';
+import { secs } from '../sim/util.js';
 import { icon } from './icons.js';
 
 export const RES = ['food', 'wood', 'gold', 'stone'];
@@ -122,13 +123,38 @@ const ROUND_INFO = {
   },
 };
 
-// A production queue as "Villager x2, Scout": same units grouped in first-queued order, so a full queue fits
-// a phone's info panel.
-export const queueText = queue => {
-  const counts = new Map();
-  for (const item of queue) counts.set(item.unit, (counts.get(item.unit) || 0) + 1);
-  return [...counts].map(([unit, count]) => UNITS[unit].name + (count > 1 ? ` ×${count}` : '')).join(', ');
+// Tile colour class: buildings, AI Future content, workers, siege and other military each get their own tint.
+export const tintOf = def => {
+  if (!def.cls) return 't-bld';
+  if (def.age === 'future') return 't-fut';
+  if (def.cls === 'civ') return 't-civ';
+  return def.cls === 'siege' ? 't-siege' : 't-mil';
 };
+// Seconds left on a training or research timer, at the building's (damage-scaled) work speed.
+export const secondsLeft = (remaining, building) => Math.ceil(remaining / 20 / workSpeed(building));
+
+// The training queue: a unit icon per entry, the one in training first with a bar for its progress, then the seconds
+// it has left. In the player's own building each entry is a button that takes that unit out of the queue (paid back).
+// The markup lists the entries newest first and the CSS lays them out oldest first (row-reverse): when the one in
+// training comes out, every other entry keeps its node and its data-cancel (its place counted from the end), so the
+// redraw (morph.js matches nodes by place) never moves a tap onto its neighbour.
+export function queueHtml(building, cancellable) {
+  const { queue } = building, head = queue[0];
+  const left = secondsLeft(head.remaining, building);
+  const progress = Math.max(0, Math.floor(100 * (1 - head.remaining / secs(UNITS[head.unit].trainTime))));
+  const items = queue.map((entry, i) => {
+    const def = UNITS[entry.unit], state = i ? `${i + 1} of ${queue.length}` : `training, ${left}s left`;
+    const body = `<span class="orb">${icon(entry.unit, def.cls)}</span>`
+      + (i ? '' : `<i class="qtrack"><i class="qbar" style="width:${progress}%"></i></i>`);
+    if (!cancellable) return `<span class="qi ${tintOf(def)}" role="img" aria-label="${def.name} (${state})">${body}</span>`;
+    return `<button class="qi ${tintOf(def)}" data-cancel="${queue.length - 1 - i}" data-b="${building.id}"`
+      + ` data-unit="${entry.unit}" aria-label="Cancel ${def.name} (${state})">${body}`
+      + '<span class="qx" aria-hidden="true">&#x2715;</span></button>';
+  });
+  return `<span class="queue"><span class="qlist" role="group" aria-label="Training queue">${items.reverse().join('')}</span>`
+    + `<span class="qtime">${left}s</span></span>`;
+}
+
 export const roundTimeLabel = (round, capTicks = round.capTicks) =>
   capTicks === Infinity ? 'No time limit' : `${capTicks / 1200} minutes`;
 export const roundLimitText = (round, capTicks = round.capTicks) =>

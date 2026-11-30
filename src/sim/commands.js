@@ -15,6 +15,7 @@ export const canAfford = (player, cost) => RES.every(kind => player.res[kind] >=
 // Repairs are paid bit by bit, so any of each resource the building costs is enough to go on.
 export const canRepair = (player, type) => RES.every(kind => !BUILDINGS[type].cost[kind] || player.res[kind] > 0);
 const pay = (player, cost) => { for (const kind of RES) player.res[kind] -= cost[kind] || 0; };
+const refund = (player, cost) => { for (const kind of RES) player.res[kind] += cost[kind] || 0; };
 // The player's own live units among `ids`; passengers take no orders.
 const ownUnits = (game, playerId, ids) => (ids || [])
   .map(id => game.entities.get(id))
@@ -184,6 +185,7 @@ export function execute(game, pid, cmd) {
     case 'construct': return construct(game, pid, cmd);
     case 'repair': return repair(game, pid, player, cmd);
     case 'train': return train(game, pid, player, cmd);
+    case 'cancel': return cancelTraining(game, pid, player, cmd);
     case 'research': return research(game, pid, player, cmd);
     case 'age': return ageUp(game, pid, player);
     case 'attack': return attack(game, pid, cmd);
@@ -419,6 +421,22 @@ function train(game, pid, player, cmd) {
   pay(player, def.cost);
   building.queue.push({ unit: cmd.unit, remaining: secs(def.trainTime) });
   player.pop++;
+  return OK;
+}
+
+// Takes a unit out of one of the player's buildings' training queues, the one in training or one still waiting: its cost
+// comes back in full and its population place is freed. `index` is its place in the queue (0 is the one in training),
+// by default the last. With `unit` given, the entry there must be that unit, so an order sent after the queue moved on
+// (the one in training came out) is refused instead of taking out another unit.
+function cancelTraining(game, pid, player, cmd) {
+  const building = game.entities.get(cmd.buildingId);
+  if (!isOwnBuilding(building, pid)) return fail('bad building');
+  const queue = building.queue, index = cmd.index ?? queue.length - 1;
+  if (!Number.isInteger(index) || index < 0 || index >= queue.length) return fail('not queued');
+  if (cmd.unit !== undefined && queue[index].unit !== cmd.unit) return fail('not queued');
+  const [entry] = queue.splice(index, 1);
+  refund(player, UNITS[entry.unit].cost);
+  player.pop--;
   return OK;
 }
 
