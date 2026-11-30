@@ -266,6 +266,11 @@ Like a build, a repair returns the villager to the job it interrupted. A damaged
 at its share of full HP (a Barracks at 60% HP works at 60% speed, never below 25%); the info panel shows the slowdown,
 and repairing brings it back to full speed.
 
+**Cancel training:** select the building; the info panel shows its queue as unit icons, the one in training first with
+a progress bar. Click one to take it out of the queue, the one in training included: its full cost comes back and its
+population place is freed. Right-click a unit's tile to take the last one of that unit out of the queue (Shift +
+right-click: up to five), the mirror of clicking (Shift-clicking: five) to queue it.
+
 **Delete a building:** select it and click **Delete**, or press **Delete / Backspace**. A confirmation dialog names
 the building and pauses the match. Choose **Cancel** (or press **Esc**) to keep it, or **Delete building** to remove
 it without a refund; queued training and research are lost. Closing the dialog restores your previous pause state.
@@ -290,7 +295,8 @@ to select every unit of that type on screen.
 
 Round buttons: next idle villager or Fishing Ship (badge = count), Town Center, box select (the next drag draws a box,
 then the button turns itself off). The panel at the bottom
-shows what is selected; its **&#x2715;** deselects, and it hides when nothing is selected. Building placement: tap or drag
+shows what is selected; its **&#x2715;** deselects, and it hides when nothing is selected. A building's panel shows its
+training queue: tap a unit there to cancel it, for a full refund. Building placement: tap or drag
 to position the ghost, then press Place. The menu button (top right) has pause, speed, graphics, full screen, install,
 resign and quit.
 

@@ -45,6 +45,8 @@ const ECONOMY = new Set(['granary', 'storage_pit', 'farm', 'mine', 'house', 'doc
 // Most of each building a policy may put up (Towers: the tier's count plus one), above anything the scripted rules
 // build, so a wrong decision can't fill the base with copies. Dropsites built by the resources come on top.
 const BUILD_CAP = { barracks: 4, storage_pit: 2, granary: 2, archery_range: 2, stable: 2 };
+// Below this share of its HP, with enemy fighters at hand, a building is about to fall: the bot cancels its queue.
+export const FALLING_HP = 0.25;
 // When a policy's building decisions are carried out in a think: before the age-up (the scripted castle and buildBase
 // steps) and after it (buildGateBuildings, buildEraBuildings); the Wonder comes after research, as in buildWonder.
 const BASE_BUILDS = ['castle', 'town_center', 'barracks', 'storage_pit', 'granary'];
@@ -441,6 +443,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const ctx = { buildings, done, tc, units, vills, army, ships, roundId, home, enemies };
     const macro = bot.macro = policy ? policy.plan(observation(ctx)) : null;
     flee(vills, home);
+    saveQueues(done, enemies);
     if (macro) { learnedThink(macro, ctx); return; }
     trainVillagers(tc, vills, done);
     buildHouses(buildings, vills, home, roundId);
@@ -621,6 +624,21 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   }
   // A villager that ran in the last 30 s and still has an enemy soldier within 10 tiles waits before going back to work.
   const hiding = villager => game.time - (fled.get(villager.id) ?? -Infinity) < 600 && dangerNear(villager, 10);
+  // A building under FALLING_HP of its HP with an enemy fighter (soldier, siege or warship) within 8 tiles of its edge
+  // is about to fall, and what it is training would go down with it: the bot cancels its queue for the money back and
+  // trains nothing there (`falling`, set every think) until it is repaired or the attackers are gone.
+  const falling = new Set();
+  function saveQueues(done, enemies) {
+    falling.clear();
+    const fighters = enemies.filter(e => e.kind === 'unit' && e.cls !== 'civ' && e.atk > 0);
+    for (const building of done) {
+      if (building.hp >= building.maxHp * FALLING_HP) continue;
+      const centre = centerOf(building), reach = BUILDINGS[building.type].size / 2 + 8;
+      if (!fighters.some(e => dist(e, centre) < reach)) continue;
+      falling.add(building.id);
+      for (let i = building.queue.length - 1; i >= 0; i--) cmd({ type: 'cancel', buildingId: building.id, index: i });
+    }
+  }
 
   // ---- economy and buildings ----
   function trainVillagers(tc, vills, done) {
@@ -630,6 +648,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     trainVillager(tc);
   }
   function trainVillager(tc) {
+    if (falling.has(tc.id)) return;
     if (canAfford(me, UNITS.villager.cost) && me.pop < me.popCap) cmd({ type: 'train', buildingId: tc.id, unit: 'villager' });
   }
   function buildHouses(buildings, vills, home, roundId) {
@@ -780,7 +799,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   // the best unit gets the resources when they run short.
   function productionPicks(done, enemyClass, roundId) {
     const pref = PREF[enemyClass] || PREF.default, maxQueue = roundId === 'deathmatch' ? 4 : 2;
-    return done.filter(b => b.type !== 'town_center' && b.type !== 'dock' && b.queue.length < maxQueue)
+    return done.filter(b => b.type !== 'town_center' && b.type !== 'dock' && b.queue.length < maxQueue && !falling.has(b.id))
       .map(b => ({ building: b, unit: bestUnit(BUILDINGS[b.type].trains || [], enemyClass) }))
       .filter(pick => pick.unit)
       .sort((a, c) => pref.indexOf(a.unit) - pref.indexOf(c.unit));
@@ -865,7 +884,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   }
   // Trains `unit` at the Dock when its queue has room and we can pay and house it.
   function trainAtDock(dock, unit) {
-    if (dock.queue.length >= 2 || ageIndex(me.age) < ageIndex(UNITS[unit].age)) return;
+    if (dock.queue.length >= 2 || falling.has(dock.id) || ageIndex(me.age) < ageIndex(UNITS[unit].age)) return;
     if (canPay(UNITS[unit].cost) && me.pop < me.popCap) cmd({ type: 'train', buildingId: dock.id, unit });
   }
   // Across the sea the Dock comes first; otherwise it waits for spare villagers and never comes out of the next age-up.
@@ -903,6 +922,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const newest = SHIPS.find(type => ageIndex(UNITS[type].age) <= ageIndex(me.age));
     if (!newest || bot.saving || transports.length < (needFerries ? settings.transports : 0)) return;
     if (fleet.length + SHIPS.reduce((sum, type) => sum + queuedOfType(done, type), 0) >= want || dock.queue.length >= 2) return;
+    if (falling.has(dock.id)) return;
     const cost = UNITS[newest].cost;
     if (canPay(cost) && (!settings.ageFirst || leavesAgeUp(cost)) && me.pop < me.popCap) {
       cmd({ type: 'train', buildingId: dock.id, unit: newest });

@@ -7,7 +7,7 @@ import { ROUNDS, KINGDOMS, WONDER_TICKS, RELIC_TICKS } from '../rounds/index.js'
 import { kingdomStandingsHtml } from './kingdoms.js';
 import { TEAMS } from '../data/teams.js';
 import { icon } from './icons.js';
-import { COLORS, RES, costHtml, tipHtml, roundTipHtml, queueText } from './tips.js';
+import { COLORS, RES, costHtml, tipHtml, roundTipHtml, queueHtml, tintOf, secondsLeft } from './tips.js';
 import { HUD_ICONS } from './icons.js';
 import { toggleFullscreen } from './screen-mode.js';
 import { onInstallChange, openInstallGuide, promptInstall, screenControlsHtml } from './install.js';
@@ -36,6 +36,7 @@ const REASONS = {
   'already researching': 'Already advancing',
   'needs town center': 'Requires a Town Center',
   'nothing to repair': 'Nothing to repair',
+  'not queued': 'That unit is no longer in the queue',
 };
 const TECHS_AT = new Set(Object.values(TECHS).map(tech => tech.building)); // buildings that research something
 const SPEEDS = [1, 2, 4];
@@ -45,17 +46,8 @@ const fmtTime = ticks => {
   const seconds = Math.floor(ticks / 20);
   return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 };
-// Tile colour class: buildings, AI Future content, workers, siege and other military each get their own tint.
-const tintOf = def => {
-  if (!def.cls) return 't-bld';
-  if (def.age === 'future') return 't-fut';
-  if (def.cls === 'civ') return 't-civ';
-  return def.cls === 'siege' ? 't-siege' : 't-mil';
-};
 const shortOf = (player, cost) => RES.filter(resource => cost[resource] > player.res[resource]);
 const capitalize = text => text[0].toUpperCase() + text.slice(1);
-// Seconds left on a training or research timer, at the building's (damage-scaled) work speed.
-const secondsLeft = (remaining, building) => Math.ceil(remaining / 20 / workSpeed(building));
 const nameOf = entity => entity.kind === 'unit' ? UNITS[entity.type].name
   : entity.kind === 'building' ? BUILDINGS[entity.type].name : entity.type;
 const hpBar = entity => `<div class="bar"><i style="width:${Math.max(0, entity.hp / entity.maxHp * 100)}%"></i></div>`;
@@ -87,12 +79,10 @@ function unitDetails(unit) {
 }
 
 // Building line of the info panel: construction progress, the training queue, or what is left to gather.
-function buildingDetails(building) {
+function buildingDetails(building, cancellable) {
   const king = building.king ? '<br>♛ King sheltered inside · destroy the castle to expose him.' : '';
   if (!building.constructed) return `<br>Under construction ${Math.floor(building.progress * 100)}%`;
-  if (building.queue.length) {
-    return king + `<br>Training: ${queueText(building.queue)} (${secondsLeft(building.queue[0].remaining, building)}s)`;
-  }
+  if (building.queue.length) return king + '<br>' + queueHtml(building, cancellable);
   if (!building.gatherType) return king;
   return `<br>${capitalize(building.gatherType)} left ${Math.floor(building.amount)}`
     + (building.maxAmount ? ' / ' + building.maxAmount : '');
@@ -126,11 +116,12 @@ function ageGatesHtml(game, player) {
   return `<br><span class="age-gates">Build ${need} of (${done}/${need}): ${names.join(' &middot; ')}</span>`;
 }
 
-function describe(entity, player, touch, game) {
+// `orders`: the player can give orders (not spectating or watching), so their own building's queue can be cancelled.
+function describe(entity, player, touch, game, orders) {
   const enemyTag = entity.owner != null && entity.owner !== 0 ? ` <small class="lose">(${TEAMS[entity.owner].name})</small>` : '';
   let html = `<h3>${nameOf(entity)}${enemyTag}</h3>` + hpBar(entity) + `HP ${Math.ceil(entity.hp)}/${entity.maxHp}`;
   if (entity.kind === 'unit') html += unitDetails(entity);
-  if (entity.kind === 'building') html += buildingDetails(entity);
+  if (entity.kind === 'building') html += buildingDetails(entity, orders && entity.owner === 0);
   if (needsRepair(entity)) html += repairDetails(entity, player, touch);
   // Phones have no tooltips and the Advance tile clips 4-resource costs, so the Town Center lists the next Age's full cost here.
   const next = AGES[ageIndex(player.age) + 1];
@@ -403,10 +394,10 @@ export function createHud(ui) {
   const WATCH_HELP = '<br><br><small>Watching: bots play every side and you give no orders. Click any unit or building'
     + ' to inspect it. WASD or Space + drag pans, wheel zooms. Esc pauses.</small>';
   const infoHtml = (game, player, selected) => {
-    const round = game.rules, inspected = ui.inspect && game.entities.get(ui.inspect.id);
-    if (selected.length === 1) return describe(selected[0], player, ui.touch, game);
+    const round = game.rules, inspected = ui.inspect && game.entities.get(ui.inspect.id), orders = !ui.spectating;
+    if (selected.length === 1) return describe(selected[0], player, ui.touch, game, orders);
     if (selected.length) return selectionSummary(selected);
-    if (inspected) return describe(inspected, player, ui.touch, game);
+    if (inspected) return describe(inspected, player, ui.touch, game, orders);
     if (ui.inspect && ui.inspect.kind === 'resource') return `<h3>${ui.inspect.type}</h3>`;
     return `<h3>${round ? round.name : ''}</h3>${round ? round.desc : ''}` + (ui.watching ? WATCH_HELP : DESKTOP_HELP);
   };
@@ -700,6 +691,30 @@ export function createHud(ui) {
       if (!result.ok) break;
     }
   };
+  // Right-click on a unit's tile takes the last one of that unit out of the building's queue (Shift: up to five), the
+  // mirror of clicking it (Shift: five) to queue it.
+  const onUntrain = (button, shiftKey) => {
+    const building = ui.game?.entities.get(+button.dataset.b), unit = button.dataset.train;
+    if (!building?.queue) return;
+    for (let count = shiftKey ? 5 : 1; count > 0; count--) {
+      const index = building.queue.map(entry => entry.unit).lastIndexOf(unit);
+      if (index < 0 || !ui.cmd({ type: 'cancel', buildingId: building.id, index, unit }).ok) break;
+    }
+    cmdKey = '';
+  };
+  cmds.addEventListener('contextmenu', e => {
+    const button = e.target.closest('button[data-train]');
+    if (!button) return;
+    e.preventDefault(); // no browser menu, nor a phone's long-press menu, over a unit's tile
+    if (!ui.touch) onUntrain(button, e.shiftKey);
+  });
+  // An entry of the info panel's queue strip: data-cancel is its place counted from the end of the queue.
+  const onCancel = data => {
+    const building = ui.game?.entities.get(+data.b);
+    if (!building?.queue) return;
+    ui.cmd({ type: 'cancel', buildingId: building.id, index: building.queue.length - 1 - +data.cancel, unit: data.unit });
+    cmdKey = '';
+  };
   // Tile clicks change what the panel shows, so they also force a rebuild of the command tiles.
   const onTileClick = (button, e) => {
     const data = button.dataset;
@@ -722,6 +737,7 @@ export function createHud(ui) {
     if (data.fullscreen) return void toggleFullscreen().then(() => refreshMenu('[data-fullscreen]'));
     if (data.install) return void (data.install === 'prompt' ? promptInstall() : openInstallGuide());
     if (data.act) return ui.actions?.[data.act]?.();
+    if (data.cancel) return onCancel(data);
     if (data.quit) return onQuit();
     if (data.speed) onSpeed(+data.speed);
     else if (data.pause) ui.togglePause();

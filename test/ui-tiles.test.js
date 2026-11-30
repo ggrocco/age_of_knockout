@@ -4,7 +4,7 @@ import { BUILDINGS } from '../src/data/buildings.js';
 import { TECHS } from '../src/data/techs.js';
 import { AGES } from '../src/data/ages.js';
 import { ICONS, icon } from '../src/ui/icons.js';
-import { DESC, costHtml, tipHtml, roundTipHtml, roundTimeLabel, roundLimitText, queueText } from '../src/ui/tips.js';
+import { DESC, costHtml, tipHtml, roundTipHtml, roundTimeLabel, roundLimitText, queueHtml } from '../src/ui/tips.js';
 import { wallPlan } from '../src/ui/input.js';
 import { ROUNDS, roundById } from '../src/rounds/index.js';
 import { createGame } from '../src/sim/game.js';
@@ -202,11 +202,20 @@ test('unlimited mode tips explain how to win without showing a score deadline', 
   assert.match(roundTipHtml(roundById('relics'), Infinity), /3 uninterrupted game minutes/);
 });
 
-test('queueText groups queued units by type in first-queued order', () => {
-  const q = units => units.map(unit => ({ unit, remaining: 100 }));
-  assert.equal(queueText(q(['villager'])), 'Villager');
-  assert.equal(queueText(q(['villager', 'villager', 'villager'])), 'Villager ×3');
-  assert.equal(queueText(q(['clubman', 'villager', 'clubman'])), `${UNITS.clubman.name} ×2, Villager`);
+test('queueHtml draws the queue oldest first from newest-first markup, with cancel buttons only where asked', () => {
+  const trainTicks = UNITS.clubman.trainTime * 20;
+  const building = { id: 7, type: 'barracks', hp: 1, maxHp: 1, queue: [
+    { unit: 'clubman', remaining: trainTicks / 4 }, { unit: 'slinger', remaining: 1 }, { unit: 'clubman', remaining: 1 }] };
+  const html = queueHtml(building, true);
+  const buttons = [...html.matchAll(/<button class="qi [^"]*" data-cancel="(\d)" data-b="7" data-unit="(\w+)"/g)];
+  // Newest first in the markup; data-cancel counts from the end of the queue, so it survives the head coming out.
+  assert.deepEqual(buttons.map(m => [m[1], m[2]]), [['0', 'clubman'], ['1', 'slinger'], ['2', 'clubman']]);
+  assert.equal((html.match(/class="qbar" style="width:75%"/g) || []).length, 1, 'one progress bar, on the unit in training');
+  assert.match(html, /aria-label="Cancel Clubman \(training, \d+s left\)"><span class="orb">[^]*?<i class="qbar"/);
+  assert.match(html, /<span class="qtime">\d+s<\/span>/);
+  const watched = queueHtml(building, false);
+  assert.doesNotMatch(watched, /<button|data-cancel/, 'someone else\'s queue (or a spectator) gets icons only');
+  assert.equal((watched.match(/class="qi /g) || []).length, 3);
 });
 
 test('the top bar has a 16px glyph for every resource, population and the clock', async () => {

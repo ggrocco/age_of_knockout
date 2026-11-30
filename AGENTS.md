@@ -75,6 +75,12 @@ events' own `timeStamp`, so a slow frame cannot turn a quick pan into a box) bef
 ring shows under the held finger. The box button arms a single box and then turns itself off. A touch box that catches
 none of the player's things keeps the current selection.
 
+Training queues: the `cancel` command takes one entry out of an own building's queue (index, default the last; with
+`unit`, refused if the entry there is another unit) for a full refund and its population place. The info panel draws
+the queue with `queueHtml` (`src/ui/tips.js`): newest first in the markup, laid out oldest first by CSS, with
+`data-cancel` counted from the end, so an entry keeps its node when the unit in training comes out and a tap never
+lands on its neighbour. Right-click (Shift: five) on a unit's tile cancels the last of that unit (desktop only).
+
 Building deletion (Delete tile and Delete/Backspace shortcuts) always opens an explicit Cancel/Delete dialog on
 desktop and touch. The match pauses while it is open and restores its previous pause state on close. The shared
 `requestBuildingDeletion` in `src/ui/input.js` rechecks the match and target before issuing the delete command.
@@ -119,7 +125,8 @@ Regicide, Wonder Race, Capture the Relics), nine eras (Stone to AI Future), on a
   enemy soldiers (`flee`/`hiding`), and soldiers leave pop room for lost villagers. Docks only go on water bodies of
   `OPEN_WATER` tiles (`bigWater`), never ponds; `test/bot-survival.test.js` covers all of this. Also
   drives `?autoplay`. It uses every building, unit, upgrade and command: wall screens in front of its towers (never
-  sealing its own ground: `keepsGroundOpen`), repair, re-staffing or deleting abandoned foundations, a rebuilt Town
+  sealing its own ground: `keepsGroundOpen`), repair, re-staffing or deleting abandoned foundations, cancelling the
+  training queue of a building about to fall (`saveQueues`: under `FALLING_HP` with enemy fighters at hand), a rebuilt Town
   Center, a Dock with Fishing Ships and a fleet of the newest warship, and Transport Ship ferries (`ferryWork`: attack
   waves to an enemy across the sea, relic squads to the central island, relic carriers home). Soldiers only get orders
   for targets on their own land mass (`landMasses`). `test/ai.test.js` checks a lone bot climbs to AI Future within an
