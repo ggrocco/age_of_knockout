@@ -82,6 +82,10 @@ const SEARCH_STEP = 4, SEARCH_FRESH = 2400;
 // under its Towers, and fought its whole army alone. A wave that crosses in one trip still lands by the enemy base:
 // gathering it gained nothing and cost the walk (12 seeds, medium vs medium, 45 min: 8 matches decided, not 11).
 const BEACH_RANGE = [12, 22], BEACH_BEST = 15, BEACH_CLEAR = 13, STAGE_WAIT = 1800;
+// Out of a wave, soldiers keep within LEASH tiles of home unless they are on our ground (near our buildings or
+// villagers) or fighting something that is: defenders who chased a raid running home used to follow it into the
+// enemy's base and fight there, an attack neither the wave rules nor the adaptive pacer's hold-fire had decided on.
+const LEASH = 25;
 // Most of each building a policy may put up (Towers: the tier's count plus one), above anything the scripted rules
 // build, so a wrong decision can't fill the base with copies. Dropsites built by the resources come on top.
 const BUILD_CAP = { barracks: 4, storage_pit: 2, granary: 2, archery_range: 2, stable: 2 };
@@ -625,10 +629,19 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const ready = game.time >= Math.max(needTime, bot.restUntil) && ageIndex(me.age) >= ageIndex(settings.attackAge)
       && (!overSea || hasFerry()) && !game.rules?.peaceful;
     const out = bot.party ? army.filter(u => bot.party.has(u.id)) : army, centre = out.length ? centreOf(out) : home;
+    const foes = dangers.filter(e => dist(e, centre) < 12), near = out.filter(u => dist(u, centre) < 12);
+    const killAt = me.kills !== bot.kills ? game.time : bot.killAt;
+    // The wave's state, as updateWave judges it: half of it lost, losing the fight at hand, a raid that has stopped
+    // getting kills.
+    const halved = bot.waveActive && out.length * 2 < bot.waveSize;
+    const losing = bot.waveActive && !bot.march && foes.length > 0
+      && (power(foes) > 1.3 * power(near) || (halved && foes.length >= out.length));
+    const stalled = bot.waveActive && game.time - bot.waveAt >= STRATEGIES[bot.strategy].retreat
+      && game.time - killAt >= 1200;
     return {
       count, armyCap, roundCap, armyQueued, armyCount: army.length + armyQueued, threats, needWave, needTime, ready,
-      out, centre, foes: dangers.filter(e => dist(e, centre) < 12), near: out.filter(u => dist(u, centre) < 12),
-      aboard: unitsAboard(), killAt: me.kills !== bot.kills ? game.time : bot.killAt, villagerTarget: villagerTarget(),
+      out, centre, foes, near, halved, losing, stalled,
+      aboard: unitsAboard(), killAt, villagerTarget: villagerTarget(),
       villagersQueued: queuedOfType(done, 'villager'), housesBuilding: buildings.filter(b => b.type === 'house' && !b.constructed).length,
       leavesTower: leavesAgeUp(BUILDINGS.tower.cost), tcQueue: tc ? tc.queue.length : 0,
       expedition: expeditionPlan(ctx), trip: expeditionState(),
@@ -647,9 +660,6 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const save = pre && age === 0 && problem === 'resources', agingNow = !!me.ageUp || (pre && !problem);
     const required = ageBuildings(me.age), missing = required.filter(type => n(type) < 1);
     const dmProduction = dm && vills.length >= 5, plan = STRATEGIES[bot.strategy];
-    const stalled = game.time - bot.waveAt >= plan.retreat && game.time - sit.killAt >= 1200;
-    const losing = !bot.march && sit.foes.length > 0 && (power(sit.foes) > 1.3 * power(sit.near)
-      || (sit.out.length * 2 < bot.waveSize && sit.foes.length >= sit.out.length));
     const shares = vills.length < 12 || age === 0 ? EARLY_SHARE : SHARE;
     const builds = {
       town_center: !tc && !n('town_center') && vills.length > 0,
@@ -680,7 +690,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
       army: !save && sit.armyCount < sit.armyCap && (vills.length >= settings.villagers * 0.6 || dm || roundId === 'wonder'),
       attack: army.length > 0 && !bot.waveActive && sit.ready && !sit.threats.length && army.length >= sit.needWave,
       retreat: army.length > 0 && bot.waveActive && !sit.aboard && !overSea && roundId !== 'wonder'
-        && !!(losing || (plan.retreat && (stalled || sit.out.length * 2 < bot.waveSize))),
+        && !!(sit.losing || (plan.retreat && (sit.stalled || sit.halved))),
       expedition: !!sit.expedition,
       ...builds,
       counter: dominantEnemyClass(enemies) || 'default',
@@ -1516,6 +1526,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     let idle = army.filter(u => u.order.type === 'idle'); // taken before the relic runners get their orders
     if (roundId === 'relics') sendRelicRunners(army);
     const defending = defendHome(army, idle, home, buildings, vills);
+    leash(army, home, buildings, vills);
     if (defending) idle = idle.filter(u => !defending.has(u.id));
     if (!updateWave(army, roundId, home, !!defending, macro)) return;
     const party = bot.party ? army.filter(u => bot.party.has(u.id)) : army, out = party.length ? party : army;
@@ -1716,6 +1727,20 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
       if (cmd({ type: 'attack', ids: [soldier.id], targetId: threat.id })) sent.add(soldier.id);
     }
     return sent;
+  }
+  // Soldiers not on a wave who are past LEASH tiles from home walk back when they are idle off our ground, or chasing
+  // something that is off it (see LEASH). retreat() leaves relic carriers, ferried soldiers and other islands alone.
+  function leash(army, home, buildings, vills) {
+    const ours = [...buildings.map(centerOf), ...vills];
+    const ourGround = p => dist(p, home) < 14 || ours.some(o => dist(p, o) < 7);
+    const back = army.filter(u => {
+      if (bot.waveActive && (!bot.party || bot.party.has(u.id))) return false; // the wave's own soldiers
+      if (dist(u, home) <= LEASH) return false;
+      if (u.order.type === 'idle') return !ourGround(u);
+      const target = u.order.type === 'attack' ? game.entities.get(u.order.target) : null;
+      return !!target && !ourGround(target);
+    });
+    retreat(back, home);
   }
   // Ends the wave: the soldiers out on it walk home (when `walk`), no new wave for `rest` ticks, and the next plan is drawn.
   function endWave(home, rest, walk = true) {

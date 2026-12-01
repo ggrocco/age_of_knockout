@@ -553,3 +553,44 @@ Known: Hard now wins 11 of those 12 matches (3 of 12 before), and its mean ratio
 because a beaten stand-in's status collapses while the pacer is already at its lowest work rate (0.25); the hold-fire
 rule then stops new waves until the stand-in's Town Center is gone. The in-band test (`test/learned-bot.test.js`)
 passes unchanged.
+
+Attack and retreat (2026-12-01, owner: "improve the attack and retreat decisions of the net"). Measured with the new
+`scripts/wave-check.js` (60 matches, the net on one side, alternating, against the scripted bot of the same tier, every
+round and both maps; at every think the net's attack and retreat decisions against the scripted rules' labels). The
+model on main: the rules agreed with 70% of its 106 launches, which came 5.9 thinks after the rules would have
+launched; with 56% of its 36 pull-backs; of 28 retreats the rules called it made 22, 14.1 thinks late, and never 6,
+losing 73 soldiers meanwhile. It saw only measures (wave gap, time gap, fight odds, wave age, share of the wave left)
+and had to find each rule's thresholds from the few thinks a wave starts or ends in (87 launches and 38 pull-backs in
+58,186 held-out thinks). Six new features carry the rules' own yes/no parts: `wave_ready`, `wave_full`,
+`home_threatened`, `wave_losing`, `wave_stalled`, `wave_halved`; `situation()` now works out `losing`, `stalled` and
+`halved` so the labels and the features read the same values (labels unchanged; 157 features). As the Tower's
+`leaves_tower` and the age-up's `problem_*` already were. Retrained twice. Seed 1: launches 99% agreed, 0.0 thinks
+late; pull-backs 86% agreed; retreats 0.9 thinks late, never 0, 2 soldiers lost; but its held-out Castle and Town
+Center heads fell (Castle precision / recall 92% / 43% -> 19% / 12%), on a held-out set where one Kingdom Conquest
+stretch held 3,095 of the Castle positives. Seed 2 (other match mixes and initial weights): launches 99% agreed, 0.1
+thinks late; pull-backs 100% agreed; retreats 0.4 thinks late, never 0, 5 soldiers lost; held-out agreement 99.88%
+(99.85% on states the net played into), Castle 100% / 100%, Town Center 54% / 65%, Barracks 100% / 100%; 40/40
+evaluation matches clean, 21 won. Ruling: ship seed 2 and make 2 train-bot.js's default seed, so the plain command
+reproduces the shipped model; the seed-1 drop was the run's draw (its held-out set differs), not the new features.
+Training: 15 min 19 s on 4 cores. wave-check wins 31/60 for both seeds (was 30). Known gap: the rare heads' held-out
+figures swing with the seed and the held-out mix; wave-check is the steadier yardstick for the wave decisions. Leash
+(found by the pacer band test, which the new model failed: medium mean ratio 1.015 for 0.90-0.95): on its seed 1 the
+opponent had no wave out, but its defenders went for the stand-in human's retreating wave and followed it 70 tiles into
+the human's base, where they killed 42 of its soldiers and villagers in a minute; with the human's Town Center gone the
+pacer's hold-fire lifted and it conquered. A defender's attack order held whatever the target did, and out of a wave
+nothing called soldiers home (a gap in the scripted bot both sides share, on main too; main's runaway band seed, medium
+seed 3, was an ordinary wave). Now, out of a wave, soldiers past `LEASH` = 25 tiles from home walk back when idle off
+its ground or fighting something off it (its ground: within 14 tiles of home or 7 of its buildings and villagers, the
+threat zone of defendHome), so defending a far gold mine still works. test/bot-survival.test.js: raiders as fast as the
+defenders run home; the defenders go at most 32 tiles out and come back (on main they went 77, into the enemy base).
+Executor rule only, no retraining. Band test under the bands of the time (80-85% / 90-95% / 100-110%), pooled over its
+4 seeds (main / new model / with the leash): easy 0.848 / 0.842 / 0.844 (0.80-0.85), medium 0.963 / 1.015 / 0.924
+(0.90-0.95, no conquest), hard 1.071 / 1.051 / 1.023 (1.00-1.10; hard seed 3 still loses an early battle). Final
+wave-check with the leash: launches 112, 100% agreed, 0.0 thinks late; pull-backs 50, 100% agreed; retreats 0.1 thinks
+late, never 0, 2 soldiers lost; the net won 32/60. Sims with the leash (scripted bots, main -> this, all clean, max rej
+0): bot-sim 12 rivers decided before the cap 44 -> 41 of 60 (Standard Game 10 -> 8, Death Match 7 -> 5, Regicide 9 ->
+11, Wonder 12 -> 12, Relics 6 -> 5); bot-sim 12 medium,medium islands the same in every round (37/60; no chase crosses
+the sea); kingdom-sim 12 rivers conquests 11 -> 10 (territory 1 -> 2), islands the same. Known gap: a few rivers
+matches a defensive chase used to decide now reach the time cap; the waves, not the defenders, are what should end a
+match. With the bands widened since (#96: 75-85% / 90-105% / 105-130%), merged in: band test pooled means easy 0.821,
+medium 0.980 (no conquest), hard 1.131 (hard seed 3 still loses an early battle), all inside; npm test 505/505.

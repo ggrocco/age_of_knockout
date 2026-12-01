@@ -122,3 +122,25 @@ test('a big attack on the base calls the wave home to fight', () => {
   const defending = soldiers().filter(u => u.order.type === 'attack' && raiders.has(u.order.target));
   assert.ok(defending.length >= soldiers().length * 0.8, `${defending.length} of ${soldiers().length} turn on the attackers`);
 });
+
+test('defenders who chase a raid running home turn back instead of following it into the enemy base', () => {
+  const { g, b, run, home } = economy(3000);
+  b.restUntil = Infinity; // no wave: this is the defence alone
+  for (let k = 0; k < 6; k++) g.spawnUnit('clubman', 0, home.x + 2 + (k % 3), home.y + 2 + Math.floor(k / 3));
+  for (let k = 0; k < 3; k++) g.spawnUnit('axeman', 1, home.x + 5 + k, home.y + 5);
+  const guards = () => [...g.units.values()].filter(u => u.owner === 0 && u.type === 'clubman');
+  const raiders = [...g.units.values()].filter(u => u.owner === 1 && u.type === 'axeman');
+  run(THINK_EVERY.hard * 2);
+  assert.ok(guards().some(u => u.order.type === 'attack'), 'the defenders go for the raiders');
+  // The raiders run home, as fast as the defenders: they could be chased all the way there.
+  const enemyHome = g.map.starts[1];
+  g.command(1, { type: 'move', ids: raiders.map(u => u.id), x: enemyHome.x, y: enemyHome.y });
+  let farthest = 0;
+  for (let t = 0; t < 2400; t += 20) {
+    run(20);
+    for (const u of guards()) farthest = Math.max(farthest, dist(u, home));
+  }
+  assert.ok(dist(enemyHome, home) > 50, 'the enemy base is far away');
+  assert.ok(farthest < 32, `the defenders went at most ${farthest.toFixed(0)} tiles out`);
+  assert.ok(guards().every(u => dist(u, home) < 27), 'and they are back home');
+});

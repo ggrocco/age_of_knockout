@@ -25,6 +25,7 @@ node scripts/train-bot.js                   # retrain src/ai/learned/model.js fr
 node scripts/train-bot.js --threads 2       # the same model on fewer training threads (default: every core)
 node scripts/train-bot.js --quick --out /tmp/m.js   # a two-minute run that checks the training pipeline
 node scripts/pace-check.js 3                # measurement: how well each tier holds its band vs stand-in players
+node scripts/wave-check.js 60               # measurement: the net's wave launches and pull-backs vs the scripted rules
 node test/tools/phone-shots.js              # iPhone screenshots into phone-shots/ (needs npm start; see below)
 bash scripts/build-site.sh _site            # assemble the GitHub Pages site (what pages.yml deploys) into _site/
 node test/tools/browser-smoke.js _site chromium   # browser smoke test of that site (CI: chromium,firefox,webkit)
@@ -124,7 +125,9 @@ Regicide, Wonder Race, Capture the Relics), nine eras (Stone to AI Future), on a
   hard (`vary` in `DIFF`) give each attack wave one of the `STRATEGIES` (assault, raid, siege, pincer), drawn from the
   bot's own seeded RNG (never the game's) and never the previous wave's plan; easy and relaxed always assault. A land
   wave first marches (`bot.march`: a rally point by home, then a staging point short of the enemy base), ends early
-  when the fight turns against it (`power`), and is recalled by a big attack on home (`defendHome`); villagers flee
+  when the fight turns against it (`power`), and is recalled by a big attack on home (`defendHome`); out of a wave,
+  soldiers past `LEASH` tiles from home walk back unless they are on (or fighting something on) its ground (`leash`),
+  so defenders never chase a raid into the enemy base; villagers flee
   enemy soldiers (`flee`/`hiding`), and soldiers leave pop room for lost villagers. Docks only go on water bodies of
   `OPEN_WATER` tiles (`bigWater`), never ponds; `test/bot-survival.test.js` covers all of this. From the Bronze Age on
   (`CLIMB_FIRST`) every tier plays `ageFirst` (easy from the start): research, the second half of the army and the ships
@@ -164,6 +167,8 @@ Regicide, Wonder Race, Capture the Relics), nine eras (Stone to AI Future), on a
   scripted rules' decision for the think's start state (the labels), `features.js` the inputs, then DAgger rounds
   label the states the net itself plays into: a curriculum, first against the scripted bot, then net against net, in
   every round and the Age Race, a quarter of the matches an hour long. The labels always come from the scripted rules.
+  The attack and retreat rules' own yes/no parts (`situation()` works out `ready`, `losing`, `stalled`, `halved` for
+  both the labels and the features) are inputs too; `scripts/wave-check.js` measures those two decisions in play.
   The scripted size goals (villagers, army, wave; `goals.js`) and work rate
   are varied during training, so the same net plays a bigger or smaller empire. `pacer.js`: Easy, Medium and Hard
   opponents keep `statusOf` (stockpile plus everything built, trained, researched and aged into, at cost, from the start)

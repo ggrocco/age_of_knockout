@@ -38,6 +38,7 @@ export const FEATURE_NAMES = [
   'wave_goal', 'wave_gap', 'wave_time_gap', 'rest_left', 'attack_age_ok', 'grace_left',
   'wave_active', 'marching', 'raid_party', 'flank', ...PLANS.map(p => 'plan_' + p), 'plan_retreats',
   'wave_age', 'since_kill', 'wave_left', 'foes_near', 'ours_near', 'fight_odds', 'foes_vs_out',
+  'wave_ready', 'wave_full', 'home_threatened', 'wave_losing', 'wave_stalled', 'wave_halved',
   'kills', 'losses', 'razed', 'relics_mine', 'relics_theirs', 'king_hp',
   ...EXPEDITION_KINDS.map(k => 'dry_' + k), ...EXPEDITION_KINDS.map(k => 'piles_abroad_' + k), 'land_unexplored',
   'villagers_abroad', 'expedition_underway',
@@ -103,6 +104,10 @@ export function features(obs, out = new Float64Array(FEATURE_COUNT)) {
     bot.waveActive && bot.waveSize ? clip(sit.out.length / bot.waveSize, 0, 2) / 2 : 0,
     clip(sit.foes.length / 20, 0, 2), clip(sit.near.length / 20, 0, 2),
     clip(Math.log((power(sit.foes) + 1) / (power(sit.near) + 1)) / 3, -2, 2), scaled(sit.foes.length - sit.out.length, 10));
+  // The attack and retreat rules' own yes/no parts (bot.js situation): with only the measures above, the net had to
+  // find each threshold from the few thinks a wave starts or ends in, and launched and pulled back late or wrongly.
+  push(sit.ready ? 1 : 0, army.length >= sit.needWave ? 1 : 0, sit.threats.length ? 1 : 0, sit.losing ? 1 : 0,
+    sit.stalled ? 1 : 0, sit.halved ? 1 : 0);
 
   let mine = 0, theirs = 0;
   for (const relic of game.relics.values()) {
