@@ -28,8 +28,8 @@ function spotFor(g, pid, type, x, y) {
 }
 
 // A hard bot (player 0) in the Iron Age on island map seed 1 whose home island has no gold left: no piles, no patch.
-// It knows the map, and has a Dock, a Transport Ship, a Storage Pit and 16 villagers.
-function dryIsland() {
+// It knows the map, and has a Dock, a Transport Ship, a Storage Pit, 16 villagers and `soldiers` Swordsmen at home.
+function dryIsland(soldiers = 3) {
   const g = createGame({ seed: 1, mapType: 'islands', rules: noEnd, capTicks: Infinity }), p = g.players[0];
   const mass = landMasses(g.map), n = g.map.size, s = g.map.starts[0], home = mass[s.y * n + s.x];
   const on = (e, land) => mass[Math.floor(e.y) * n + Math.floor(e.x)] === land;
@@ -45,6 +45,7 @@ function dryIsland() {
   const launch = g.findSpawn(d, true);
   g.spawnUnit('transport_ship', 0, launch.x, launch.y);
   for (let k = 0; k < 13; k++) g.spawnUnit('villager', 0, s.x - 4 + (k % 5), s.y + 4 + Math.floor(k / 5));
+  for (let k = 0; k < soldiers; k++) g.spawnUnit('swordsman', 0, s.x + 6 + k, s.y - 4);
   g.recount();
   return { g, p, mass, n, home, on };
 }
@@ -144,8 +145,7 @@ test('over the sea, once the enemy island is searched out, the wave sails on to 
 });
 
 test('a crew sails with an escort that fights off an enemy soldier, and the crew keeps working', () => {
-  const { g, home, on } = dryIsland(), s = g.map.starts[0];
-  for (let k = 0; k < 4; k++) g.spawnUnit('swordsman', 0, s.x + 6 + k, s.y - 4);
+  const { g, home, on } = dryIsland(4);
   const b = createBot(g, 0, 'hard');
   const mine = type => [...g.units.values()].filter(u => u.owner === 0 && u.type === type && !u.aboard);
   const step = () => { g.tick(); if (g.time % THINK_EVERY.hard === 0) b.think(); };
@@ -158,4 +158,21 @@ test('a crew sails with an escort that fights off an enemy soldier, and the crew
   assert.ok(raider.dead, 'the escort killed the raider');
   assert.ok(mine('villager').filter(u => !on(u, home)).length >= crew.length - 1, 'the crew stayed');
   assert.ok(mine('swordsman').filter(u => !on(u, home)).length >= 1, 'and so did its escort');
+});
+
+test('a crew never sails alone: with one soldier free it waits until at least two can go with it', () => {
+  const { g } = dryIsland(1);
+  const b = createBot(g, 0, 'hard');
+  let waited = false, sailed = null;
+  for (let t = 0; t < 20 * 300 && !sailed; t++) {
+    g.tick();
+    if (g.time % THINK_EVERY.hard === 0) b.think();
+    waited ||= b.escortShort === true;
+    const job = [...b.ferry.values()].find(j => j.expedition);
+    if (job) sailed = job.ids.map(id => g.entities.get(id)).filter(Boolean);
+  }
+  assert.ok(waited, 'with one soldier free the crew waited for its escort');
+  assert.ok(sailed, 'then it set out (the bot trains soldiers meanwhile)');
+  const guards = sailed.filter(u => u.type !== 'villager');
+  assert.ok(guards.length >= 2 && guards.every(u => b.escorts.has(u.id)), `with ${guards.length} soldiers as its escort`);
 });

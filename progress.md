@@ -458,3 +458,16 @@ at 40-45 min, five Blue and six Red villagers gathering on the central island be
 (screenshot), Red (the net) reached Industrial, Blue the Age of Sail, waves 6 and 3; no console errors. phone-shots.js:
 all four layouts pass and were inspected (no UI change). Not verified: training on the owner's Mac (no folder was
 shared with the session; trained here), a human playing against the new net, a physical iPhone.
+
+Crews never sail alone (2026-12-01, owner repeated "add an escort for the expedition crews" after the escort shipped:
+a crew still sailed alone when no soldier was idle at home, as Blue's did in the islands watch). A crew now waits until
+at least `ESCORT_MIN` = 2 soldiers are free at home (idle, or only walking: those sent home or between orders count too;
+never a wave's), and sails with up to `ESCORT` = 3 of them; meanwhile the bot trains soldiers as usual
+(`bot.escortShort` says a crew is waiting). Ruling: waiting for an escort can delay the climb in a long war; an
+unescorted crew used to be lost to the first raider. Executor rule only, no retraining.
+Checks: npm test 502/502 (new: with one soldier free the crew waits, then sails with two or more escorts; fails on the
+old bot; the other expedition tests now give the dry island three soldiers). npm run lint clean. bot-sim 12 and
+`bot-sim 4 medium,hard rivers learned`: all clean, max rej 0. Browser, the same islands watch
+(`?round=1&opp=hard&watch=1&map=islands&seed=4&timeLimit=0`, 60 min): both crews landed on the central island with three
+soldiers each (Blue's had sailed alone before), no console errors. phone-shots.js: all four layouts pass and were
+inspected. Not verified: a physical iPhone.

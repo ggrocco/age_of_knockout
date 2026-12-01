@@ -62,10 +62,11 @@ const OVERSEA_LAND = 4800, OVERSEA_STALL = 2400;
 // smaller than NEUTRAL_LAND tiles are not worth the trip, and a bot with fewer than EXPEDITION_MIN villagers stays home.
 export const EXPEDITION_KINDS = ['gold', 'stone'];
 const EXPEDITION_MARGIN = 300, EXPEDITION_REST = 2400, EXPEDITION_MIN = 10;
-// Each crew sails with up to ESCORT soldiers from the home army (never from a wave on its way): abroad they stay by the
-// crew and take on enemy soldiers that come within ESCORT_RANGE of it, and sail home with it. Villagers only leave
-// because of enemy soldiers stronger than their escort.
-const ESCORT = 3, ESCORT_RANGE = 12;
+// Each crew sails with up to ESCORT soldiers from the home army (never from a wave on its way), and never with fewer than
+// ESCORT_MIN: until that many are at home and free (idle, or only walking), the crew waits. Abroad they stay by the crew
+// and take on enemy soldiers that come within ESCORT_RANGE of it, and sail home with it. Villagers only leave because
+// of enemy soldiers stronger than their escort.
+const ESCORT = 3, ESCORT_MIN = 2, ESCORT_RANGE = 12;
 const NEUTRAL_LAND = 60, DRY_EXPLORED = 0.9;
 // Searching. A wave with nothing in sight and no remembered building to go to searches: each idle soldier goes to the
 // spot on its land (every SEARCH_STEP-th tile each way) we have not seen for longest, a little out of its way at most,
@@ -1275,8 +1276,10 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     if (!plan || !canAfford(me, BUILDINGS.storage_pit.cost)) return null;
     const vills = ownEntities('units').filter(u => u.type === 'villager');
     const guards = nearestFirst(ownArmy().filter(u => massOf(u) === homeLand && !ferried.has(u.id) && !escorts.has(u.id)
-      && u.relic === null && u.cls !== 'siege' && u.order.type === 'idle' && !(bot.waveActive && (!bot.party || bot.party.has(u.id)))),
-    transport).slice(0, ESCORT);
+      && u.relic === null && u.cls !== 'siege' && (u.order.type === 'idle' || u.order.type === 'move')
+      && !(bot.waveActive && (!bot.party || bot.party.has(u.id)))), transport).slice(0, ESCORT);
+    bot.escortShort = guards.length < ESCORT_MIN; // the crew waits for its escort
+    if (bot.escortShort) return null;
     const size = Math.min(6, UNITS.transport_ship.carries - guards.length, Math.max(3, Math.round(vills.length / 6)));
     const crew = nearestFirst(vills.filter(v => massOf(v) === homeLand && !ferried.has(v.id) && !hiding(v)
       && (v.order.type === 'gather' || v.order.type === 'idle' || v.order.type === 'move')), transport).slice(0, size);
