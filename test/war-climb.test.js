@@ -1,6 +1,6 @@
 // A bot at war still climbs the ages, its waves over the sea end, and its waves finish a beaten side: the age-up reserve
-// from CLIMB_FIRST on, the over-sea wave's end (OVERSEA_LAND, OVERSEA_STALL), Docks as targets and remembered buildings
-// in src/ai/bot.js.
+// from CLIMB_FIRST on, the over-sea wave's end (OVERSEA_LAND, OVERSEA_STALL), Docks as targets, remembered buildings
+// and the lost Town Center's reserve in src/ai/bot.js, and the pacer's hold-fire in src/ai/learned/pacer.js.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { createGame } from '../src/sim/game.js';
 import { canPlace } from '../src/sim/commands.js';
@@ -9,6 +9,8 @@ import { roundById } from '../src/rounds/index.js';
 import { UNITS } from '../src/data/units.js';
 import { AGE_COST } from '../src/data/ages.js';
 import { landMasses } from '../src/sim/util.js';
+import { createOpponent } from '../src/ai/learned/opponent.js';
+import { PACE_EVERY } from '../src/ai/learned/pacer.js';
 
 const noEnd = { ...roundById('conquest'), check: () => null };
 const plenty = () => ({ food: 9999, wood: 9999, gold: 9999, stone: 9999 });
@@ -167,4 +169,15 @@ test('a bot that lost its Town Center with everyone on gold moves gatherers to w
     if (g.time % THINK_EVERY.hard === 0) b.think();
   }
   assert.ok([...g.buildings.values()].some(x => x.owner === 0 && x.type === 'town_center'), 'a new Town Center goes up');
+});
+
+test('a paced opponent well ahead holds its fire while the human has a Town Center, not once it is gone', () => {
+  const g = createGame({ seed: 1, rules: noEnd, capTicks: Infinity }), opp = createOpponent(g, 1, 'medium', { rival: 0 });
+  g.players[1].res = { food: 20000, wood: 20000, gold: 20000, stone: 20000 }; // far above its band
+  const run = ticks => { for (let t = 0; t < ticks; t++) { g.tick(); if (g.time % THINK_EVERY.medium === 3) opp.think(); } };
+  run(PACE_EVERY + 20);
+  assert.equal(opp.holdFire, true, 'it lets the human back into the match');
+  g.remove([...g.buildings.values()].find(x => x.owner === 0 && x.type === 'town_center'));
+  run(PACE_EVERY + 20);
+  assert.equal(opp.holdFire, false, 'a side with no Town Center is finished off');
 });

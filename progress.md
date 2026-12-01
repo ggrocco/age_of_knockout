@@ -348,7 +348,10 @@ With its Town Center lost (none standing or going up) and villagers left, the bo
 other spending (`rebuildingTc` in `canPay`, beside the Wonder round's reserve) and `rebalanceForAgeUp` moves gatherers
 to what the Town Center lacks instead of the age-up: seen on islands after retraining, one bot sat 40 min on 2,500 gold
 and 5 wood with every villager on gold, another put each 100 wood into a Dock foundation that enemy ships sank at once.
-These two are executor rules (no intent or feature changed), so the net was not retrained again.
+These two are executor rules (no intent or feature changed), so the net was not retrained again. The pacer's
+hold-fire (no new wave while more than 10 points above the band) now applies only while the human has a finished Town
+Center: on islands the net razed the scripted bot's Town Center, then held fire for the rest of the match while its
+soldiers camped by the trees, so the beaten side could neither rebuild nor be finished.
 Training: a quarter of the matches run 60 minutes (`LONG_MATCH`), since the round caps (25 min) gave the net almost no
 later-Age play at war. Retrained: 453,802 thinks, held-out agreement 99.87% (99.5% on states it played into), vs the
 scripted bot of its tier 40/40 clean, 23 won (was 21).
@@ -376,10 +379,11 @@ towers, and the party is not gathered ashore before it attacks). On islands the 
 villagers to, and below 50 stone it cannot build the Mine (50 stone) that would get more, so island bots stop around
 Medieval or the Age of Sail (villagers sent to gold then walk about looking for some). An opponent whose base is wiped
 out still cannot climb back without the wood for a Town Center, and a lone villager is found only by the blind sweep.
-Checks: npm test 496/496 (new `test/war-climb.test.js`: the age-up's gold kept with half the army and spent below it;
+Checks: npm test 497/497 (new `test/war-climb.test.js`: the age-up's gold kept with half the army and spent below it;
 an island wave whose ferries are sunk ends and the next has another plan, and no new wave without a transport; only the
 wave's soldiers are ferried; a remembered lone Dock is hunted down and the match ends; a bot that lost its Town Center
-with everyone on gold moves gatherers to wood and builds a new one; each fails on the bot without its change).
+with everyone on gold moves gatherers to wood and builds a new one; a paced opponent well ahead holds fire while the
+human has a Town Center, not once it is gone; each fails on the code without its change).
 npm run lint clean. bot-sim 12 all 60 clean, max rej 0; `bot-sim 4 medium,hard rivers learned` all 20 clean, max rej 0.
 Browser (headless Chromium, `?round=1&opp=hard&watch=1&map=islands&seed=4&timeLimit=0`, the page's own sim advanced
 45 min from the console): new: both sides in the Age of Sail at 45 min, Blue 4 and Red 5 waves (siege, assault, raid),
