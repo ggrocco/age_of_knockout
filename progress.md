@@ -542,6 +542,18 @@ mean age lead -0.1. The rare heads: on states the net played into, attack precis
 and retreat 98% / 89% (was 90% / 68%); on held-out scripted matches attack 10% / 82% (87 positives), retreat 8% / 21%
 (38), castle recall 43%. README figures updated (99.65%, 99.69%, 20 of 40).
 
+Opponent bands widened (2026-12-01, owner request: "easy 75-85%, medium 90-105%, hard 105-130%"): `BANDS` in
+`src/ai/learned/pacer.js` changed from 80-85% / 90-95% / 100-110%; the menu, round card and result text read it, and
+README, AGENTS.md and `src/data/README.md` quote the new numbers. Nothing else changed: the pacer's middle (geometric
+mean of the band: easy 0.80, medium 0.97, hard 1.17), its 10-point hold-fire margin above the band, work-rate and goal
+ranges stay as they were, and no retraining is needed (the net never sees the band). `node scripts/pace-check.js 3`
+before -> after, share of the match after minute 5 inside the band: easy 57/41/51/20% -> 78/52/67/52%, medium
+39/36/32/34% -> 64/88/65/61%, hard 71/64/59/50% -> 68/57/59/66% (stand-ins easy@0.6, medium@1, hard@1, hard@1.5).
+Known: Hard now wins 11 of those 12 matches (3 of 12 before), and its mean ratio runs 1.41-1.61 against a 1.30 top,
+because a beaten stand-in's status collapses while the pacer is already at its lowest work rate (0.25); the hold-fire
+rule then stops new waves until the stand-in's Town Center is gone. The in-band test (`test/learned-bot.test.js`)
+passes unchanged.
+
 Attack and retreat (2026-12-01, owner: "improve the attack and retreat decisions of the net"). Measured with the new
 `scripts/wave-check.js` (60 matches, the net on one side, alternating, against the scripted bot of the same tier, every
 round and both maps; at every think the net's attack and retreat decisions against the scripted rules' labels). The

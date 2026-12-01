@@ -48,7 +48,7 @@ any difference is a behaviour change.
 | `?challenge=river-regicide` | Featured Regicide challenge with a fixed Rivers seed, Easy opponent and 15-minute deadline. Complete it by defeating the enemy king while yours survives. |
 | `?mode=kingdoms` | Standalone four-team Kingdom Conquest; `opp` sets all three opponents |
 | `?round=1..5` | Skip the menus, start that round as a quick match |
-| `&opp=relaxed\|easy\|medium\|hard` | Opponent bot for `?round=` (default `medium`); easy, medium and hard keep 80-85%, 90-95% and 100-110% of your strength |
+| `&opp=relaxed\|easy\|medium\|hard` | Opponent bot for `?round=` (default `medium`); easy, medium and hard keep 75-85%, 90-105% and 105-130% of your strength |
 | `&seed=N` | Replay a map; omitted = random map and start position |
 | `?map=rivers\|islands` | Map type for quick matches and tournaments (else the saved menu pick, else Rivers) |
 | `&speed=N` | Game speed multiplier |
@@ -172,7 +172,7 @@ Regicide, Wonder Race, Capture the Relics), nine eras (Stone to AI Future), on a
   The scripted size goals (villagers, army, wave; `goals.js`) and work rate
   are varied during training, so the same net plays a bigger or smaller empire. `pacer.js`: Easy, Medium and Hard
   opponents keep `statusOf` (stockpile plus everything built, trained, researched and aged into, at cost, from the start)
-  at `BANDS` of the human's (80-85%, 90-95%, 100-110%) by setting their own `workRate` and goals every 10 s, and set
+  at `BANDS` of the human's (75-85%, 90-105%, 105-130%) by setting their own `workRate` and goals every 10 s, and set
   `bot.holdFire` (no new wave) while more than 10 points above it and the human still has a Town Center. Relaxed
   keeps its fixed half speed. `test/learned-bot.test.js` checks the labels against the scripted bot's actual commands,
   the net, clean matches and the band.
