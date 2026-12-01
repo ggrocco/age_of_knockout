@@ -495,3 +495,13 @@ rej 0. Browser (headless Chromium, `?round=1&opp=hard&watch=1&map=islands&seed=4
 boatload of eight holds on Blue's shore 16 tiles from Blue's base, out of reach of its Towers, while five more come
 (screenshot); no console errors. phone-shots.js: all four layouts pass and were inspected. Not verified: a physical
 iPhone, a human defending against a gathered wave.
+
+Retrained learned opponent (2026-12-01, owner: "retrain here", "add the new model to the PR when done"; that PR, #91,
+merged before training finished, so the model ships on its own): `src/ai/learned/model.js` retrained on main as of #91
+(waves gather at a beachhead, crews never sail alone), `node scripts/train-bot.js` with its defaults, 32 min on 4
+cores. 627,865 thinks; held-out agreement 99.75% (99.56% on states the net played into; was 99.7% and 99.7%);
+evaluation vs the scripted bot of its tier 40/40 clean, 21 won (was 19; noise at 40), mean age lead -0.1. DAgger rounds
+won 39/90 and 49/90 against the scripted bot; in the net-against-net rounds the first side won 39/90 and 52/90. The
+weak heads are still the rare decisions: on held-out scripted matches attack precision 11% / recall 60% (87 positives),
+retreat 17% / 24% (38), castle recall 47%; on states the net played into, attack 96% / 70% and retreat 90% / 68%.
+README figures updated (151 inputs, 99.8%, 99.6%, 21 of 40).
