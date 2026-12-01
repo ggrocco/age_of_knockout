@@ -425,14 +425,14 @@ scripted bot in `src/ai/bot.js`:
 - **What it sees**: its economy, buildings, army, age and goals, the enemy units and buildings in sight, and its own
   attack in progress (`src/ai/learned/features.js`).
 - **How it was trained** (`node scripts/train-bot.js`): the scripted bot played hundreds of headless matches of every
-  round, map and tier, with its economy and army goals and its speed varied, and every decision it made was recorded
-  next to what it saw. The network learned to copy those decisions (behaviour cloning). Then it played itself, and
+  round, map and tier, with its economy and army goals and its speed varied (a quarter of them an hour long, so it also
+  sees the later Ages at war), and every decision it made was recorded next to what it saw. The network learned to copy those decisions (behaviour cloning). Then it played itself, and
   the scripted bot, while the scripted rules said what they would have done in the positions it got into; those were
   added and it was trained again, three times (DAgger), so it also learned to recover from its own mistakes.
-- **How well it learned**: on matches it never trained on, its decisions match the scripted rules' 99.8% of the time
-  (99.4% in positions it played into itself). Against the scripted bot of its own tier it won 21 of 40 matches, with
-  both sides reaching the same ages on average; copying alone, before the DAgger rounds, won 12 of those 40. Its
-  weakest decisions are the rare ones: when to launch a wave, and when to pull a losing one back.
+- **How well it learned**: on matches it never trained on, its decisions match the scripted rules' 99.9% of the time
+  (99.5% in positions it played into itself). Against the scripted bot of its own tier it won 23 of 40 matches, with
+  both sides reaching about the same ages. Its weakest decisions are the rare ones: when to launch a wave, and when to
+  pull a losing one back.
 - **Difficulty** (`src/ai/learned/pacer.js`): every 10 seconds the opponent compares its strength with yours and
   works faster or slower, and aims for a bigger or smaller economy and army, to stay in its tier's band.
 
