@@ -419,8 +419,8 @@ seeded RNG, so the same match runs headlessly in tests, in `test/bot-sim.js` and
 
 ### The learned opponent
 
-The opponent you play (`src/ai/learned`) is a small neural network (143 inputs, two hidden layers of 96, about 26,000
-weights in the 144 KB `src/ai/learned/model.js`; pure JavaScript, 0.04 ms a decision) trained to play like the
+The opponent you play (`src/ai/learned`) is a small neural network (150 inputs, two hidden layers of 96, about 27,000
+weights in the 149 KB `src/ai/learned/model.js`; pure JavaScript, 0.04 ms a decision) trained to play like the
 scripted bot in `src/ai/bot.js`:
 
 - **What it decides**: every think (every half second to two seconds, by tier) it makes the bot's big decisions:
@@ -439,8 +439,8 @@ scripted bot in `src/ai/bot.js`:
   every round and in a training-only Age Race (no attacks, the first to reach AI Future wins) that takes it through
   every Age. The scripted rules always give the answer, so this widens what the network has seen; it does not make it
   play better than the scripted bot.
-- **How well it learned**: on matches it never trained on, its decisions match the scripted rules' 99.9% of the time
-  (99.5% in positions it played into itself). Against the scripted bot of its own tier it won 23 of 40 matches, with
+- **How well it learned**: on matches it never trained on, its decisions match the scripted rules' 99.7% of the time
+  (also 99.7% in positions it played into itself). Against the scripted bot of its own tier it won 19 of 40 matches, with
   both sides reaching about the same ages. Its weakest decisions are the rare ones: when to launch a wave, and when to
   pull a losing one back.
 - **Difficulty** (`src/ai/learned/pacer.js`): every 10 seconds the opponent compares its strength with yours and
