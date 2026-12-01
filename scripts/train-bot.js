@@ -1,10 +1,11 @@
 // Trains the learned bot policy (src/ai/learned/model.js) by imitating the scripted bot (src/ai/bot.js).
 //
-//   node scripts/train-bot.js                 # the full run (about 15-25 minutes on 4 cores)
+//   node scripts/train-bot.js                 # the full run (about 16 minutes on 4 cores, 4 of them training)
 //   node scripts/train-bot.js --quick         # a small run to check the pipeline (a couple of minutes)
 //   node scripts/train-bot.js --out path.js   # write the model somewhere else
 //   node scripts/train-bot.js --evaluate src/ai/learned/model.js   # only play a trained model against the scripted bot
 //   options: --matches N --valid N --dagger ROUNDS --dagger-matches N --eval N --epochs N --hidden 96,96 --seed N
+//            --threads N (training threads, default every core; any count gives the same model)
 //
 // 1. Behaviour cloning: headless bot-vs-bot matches of every round, map type and tier, with the scripted bot's size
 //    goals and work rate varied at random, record every think's features and the scripted rules' intents. A quarter of
@@ -17,13 +18,15 @@
 //    games through every Age are mixed into what it learns. The labels always come from the scripted rules: this widens
 //    the positions the net has seen, it does not make it play better than the scripted bot.
 // 3. Thresholds are tuned and the net is checked on held-out matches, then it plays the scripted bot of its own tier.
-// Everything is seeded: the same options give the same model.
+// Everything is seeded: the same options give the same model, on any number of threads. The matches run on one worker
+// per core (train-worker.js), the training on a pool of threads with the main thread (train-pool.js).
 import { Worker } from 'node:worker_threads';
 import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { FEATURE_NAMES, FEATURE_COUNT } from '../src/ai/learned/features.js';
 import { train, evaluate, mergeDatasets, BINARY, SHARE_KINDS } from '../src/ai/learned/train.js';
+import { createPool } from './train-pool.js';
 import { storeModel } from '../src/ai/learned/mlp.js';
 import { COUNTERS } from '../src/ai/bot.js';
 import { makeRng } from '../src/sim/rng.js';
@@ -35,6 +38,7 @@ const OPTS = {
   dagger: +(args.dagger ?? (QUICK ? 2 : 4)), daggerMatches: +(args['dagger-matches'] ?? (QUICK ? 12 : 90)),
   evalMatches: +(args.eval ?? (QUICK ? 6 : 40)), epochs: +(args.epochs ?? (QUICK ? 4 : 14)),
   hidden: String(args.hidden ?? '96,96').split(',').map(Number), seed: +(args.seed ?? 1),
+  threads: Math.max(1, +(args.threads ?? availableParallelism())),
   out: args.out ?? fileURLToPath(new URL('../src/ai/learned/model.js', import.meta.url)),
 };
 const ROUNDS = ['conquest', 'deathmatch', 'regicide', 'wonder', 'relics', 'conquest', 'regicide', 'relics', 'kingdoms', 'race'];
@@ -134,7 +138,9 @@ async function main() {
   const teacherTrain = asDataset(await runJobs(makeJobs('teacher', OPTS.matches, 10000)));
   const teacherValid = asDataset(await runJobs(makeJobs('teacher', OPTS.valid, 90000)));
   log(`rows: train ${teacherTrain.n}, held out ${teacherValid.n}`);
-  const trainOpts = { hidden: OPTS.hidden, seed: OPTS.seed, batch: 256, log: s => log(`  epoch ${s.epoch} loss ${s.loss.toFixed(4)}`
+  // The training threads wait on Atomics (no CPU) while the matches run.
+  const pool = OPTS.threads > 1 ? await createPool(OPTS.threads - 1) : null;
+  const trainOpts = { hidden: OPTS.hidden, seed: OPTS.seed, batch: 256, pool, log: s => log(`  epoch ${s.epoch} loss ${s.loss.toFixed(4)}`
     + (s.valid ? ` held-out ${(100 * s.valid).toFixed(2)}%` : '')) };
   let net = train(teacherTrain, { ...trainOpts, epochs: OPTS.epochs, lr: 2e-3, valid: teacherValid });
   write(net, { stage: 'behaviour cloning' });
@@ -154,6 +160,7 @@ async function main() {
     net = train(all, { ...trainOpts, net, epochs: Math.max(2, Math.ceil(OPTS.epochs / 2)), lr: 1e-3, seed: OPTS.seed + round, valid });
     write(net, { stage: `DAgger round ${round}` });
   }
+  await pool?.close();
   const scriptedReport = evaluate(net, teacherValid), visitedReport = daggerValid ? evaluate(net, daggerValid) : null;
   log(`held-out scripted matches (${scriptedReport.rows} thinks):\n${headReport(scriptedReport)}`);
   if (visitedReport) log(`held-out thinks the net played (${visitedReport.rows}):\n${headReport(visitedReport)}`);

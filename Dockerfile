@@ -13,6 +13,9 @@ RUN npm ci
 COPY index.html buildings.html ages.html ./
 COPY src ./src
 COPY test ./test
+# test/blocked-names.test.js checks the icons' names; test/train-pool.test.js runs the training threads.
+COPY icons ./icons
+COPY scripts ./scripts
 CMD ["node", "--test", "test/*.test.js"]
 
 # Keep the nginx stage last: it is the default target for `docker build .` and compose.

@@ -505,3 +505,26 @@ won 39/90 and 49/90 against the scripted bot; in the net-against-net rounds the 
 weak heads are still the rare decisions: on held-out scripted matches attack precision 11% / recall 60% (87 positives),
 retreat 17% / 24% (38), castle recall 47%; on states the net played into, attack 96% / 70% and retreat 90% / 68%.
 README figures updated (151 inputs, 99.8%, 99.6%, 21 of 40).
+
+Parallel trainer (2026-12-01, owner: "we can use GPU for improve the training performance on the net?", then "yes,
+build the parallel trainer in a new PR"). Ruling: no GPU. The net has about 27,000 weights and trains in pure JS under
+Node; a GPU would need a native or WebGPU dependency for a net that small, and the matches (about 11 of a run's 16
+minutes) are sim work a GPU cannot take. Instead `train()` (src/ai/learned/train.js) works on one flat parameter array
+and cuts each 256-row batch into 16-row shards (`SHARD`): each shard's gradient goes into a slot of its own, then every
+parameter adds its shards in shard order and takes its Adam step. The rounding depends on the batch alone, so
+`scripts/train-pool.js` runs the shards, the parameter updates and the held-out logits on worker threads over
+SharedArrayBuffers (the main thread takes items too and blocks on Atomics until every worker has checked in, so
+`train()` stays synchronous), and the net is the same, bit for bit, on any thread count (`test/train-pool.test.js`: no
+pool, 1 worker and 3 workers, two chained `train()` calls as in DAgger). The kernels also take four rows (forward) or
+four outputs (backward) at a time, adding in the same order, and the held-out check uses them instead of mlp.js
+`forward` (same outputs; the test checks the agreement it reports). `train-bot.js` uses every core; `--threads N`
+changes the count, not the model. Ruling: the shard sums round differently from the old whole-batch sum, so a retrain
+now gives a slightly different net than the old trainer did from the same matches; the model on main stays the old
+trainer's. Full run on main, old trainer -> new: held-out agreement 99.75% -> 99.65%, on states the net played into
+99.56% -> 99.69%, vs the scripted bot of its tier 21 -> 20 of 40 won, all clean (noise). Speed (4 cores): one epoch at
+the full run's size (280k rows and the held-out check) 23.7 s -> 15.5 s on one thread -> 5.0 s on four; a full
+`train-bot.js` run 32.2 -> 15.6 min, its training steps 20.3 -> 4.0 min (the old run shared the machine with other work
+for part of it). The Docker test stage now copies scripts/ for the new test, and icons/: test/blocked-names.test.js has
+read it since the ad-blocker rename, so the test image failed that test on main (checked on the stage's file set, as no
+Docker daemon runs here: 504/504; without scripts/ the new test fails). Known gap: a worker thread that dies mid-run is
+only noticed when the blocked main thread's wait times out (`STUCK_MS`, 5 minutes).

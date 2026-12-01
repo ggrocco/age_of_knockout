@@ -20,7 +20,7 @@ npm run lint                    # ESLint
 node test/bot-sim.js 12         # bot-vs-bot termination check, 12 seeds x 5 rounds
 node test/bot-sim.js 12 medium,medium islands   # the same on island maps
 node test/kingdom-sim.js 12     # four civilizations, both map settings
-node scripts/train-bot.js       # retrain the learned opponent from the scripted bot (about 25 minutes on 4 cores)
+node scripts/train-bot.js       # retrain the learned opponent from the scripted bot (about 16 minutes on 4 cores)
 node scripts/pace-check.js 3    # how well each tier holds its strength band against stand-in players
 ```
 
