@@ -625,10 +625,19 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const ready = game.time >= Math.max(needTime, bot.restUntil) && ageIndex(me.age) >= ageIndex(settings.attackAge)
       && (!overSea || hasFerry()) && !game.rules?.peaceful;
     const out = bot.party ? army.filter(u => bot.party.has(u.id)) : army, centre = out.length ? centreOf(out) : home;
+    const foes = dangers.filter(e => dist(e, centre) < 12), near = out.filter(u => dist(u, centre) < 12);
+    const killAt = me.kills !== bot.kills ? game.time : bot.killAt;
+    // The wave's state, as updateWave judges it: half of it lost, losing the fight at hand, a raid that has stopped
+    // getting kills.
+    const halved = bot.waveActive && out.length * 2 < bot.waveSize;
+    const losing = bot.waveActive && !bot.march && foes.length > 0
+      && (power(foes) > 1.3 * power(near) || (halved && foes.length >= out.length));
+    const stalled = bot.waveActive && game.time - bot.waveAt >= STRATEGIES[bot.strategy].retreat
+      && game.time - killAt >= 1200;
     return {
       count, armyCap, roundCap, armyQueued, armyCount: army.length + armyQueued, threats, needWave, needTime, ready,
-      out, centre, foes: dangers.filter(e => dist(e, centre) < 12), near: out.filter(u => dist(u, centre) < 12),
-      aboard: unitsAboard(), killAt: me.kills !== bot.kills ? game.time : bot.killAt, villagerTarget: villagerTarget(),
+      out, centre, foes, near, halved, losing, stalled,
+      aboard: unitsAboard(), killAt, villagerTarget: villagerTarget(),
       villagersQueued: queuedOfType(done, 'villager'), housesBuilding: buildings.filter(b => b.type === 'house' && !b.constructed).length,
       leavesTower: leavesAgeUp(BUILDINGS.tower.cost), tcQueue: tc ? tc.queue.length : 0,
       expedition: expeditionPlan(ctx), trip: expeditionState(),
@@ -647,9 +656,6 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const save = pre && age === 0 && problem === 'resources', agingNow = !!me.ageUp || (pre && !problem);
     const required = ageBuildings(me.age), missing = required.filter(type => n(type) < 1);
     const dmProduction = dm && vills.length >= 5, plan = STRATEGIES[bot.strategy];
-    const stalled = game.time - bot.waveAt >= plan.retreat && game.time - sit.killAt >= 1200;
-    const losing = !bot.march && sit.foes.length > 0 && (power(sit.foes) > 1.3 * power(sit.near)
-      || (sit.out.length * 2 < bot.waveSize && sit.foes.length >= sit.out.length));
     const shares = vills.length < 12 || age === 0 ? EARLY_SHARE : SHARE;
     const builds = {
       town_center: !tc && !n('town_center') && vills.length > 0,
@@ -680,7 +686,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
       army: !save && sit.armyCount < sit.armyCap && (vills.length >= settings.villagers * 0.6 || dm || roundId === 'wonder'),
       attack: army.length > 0 && !bot.waveActive && sit.ready && !sit.threats.length && army.length >= sit.needWave,
       retreat: army.length > 0 && bot.waveActive && !sit.aboard && !overSea && roundId !== 'wonder'
-        && !!(losing || (plan.retreat && (stalled || sit.out.length * 2 < bot.waveSize))),
+        && !!(sit.losing || (plan.retreat && (sit.stalled || sit.halved))),
       expedition: !!sit.expedition,
       ...builds,
       counter: dominantEnemyClass(enemies) || 'default',
