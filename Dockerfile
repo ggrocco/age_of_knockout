@@ -13,7 +13,8 @@ RUN npm ci
 COPY index.html buildings.html ages.html ./
 COPY src ./src
 COPY test ./test
-# test/train-pool.test.js runs the training threads (scripts/train-pool.js).
+# test/blocked-names.test.js checks the icons' names; test/train-pool.test.js runs the training threads.
+COPY icons ./icons
 COPY scripts ./scripts
 CMD ["node", "--test", "test/*.test.js"]
 

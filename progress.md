@@ -524,5 +524,7 @@ trainer's. Full run on main, old trainer -> new: held-out agreement 99.75% -> 99
 99.56% -> 99.69%, vs the scripted bot of its tier 21 -> 20 of 40 won, all clean (noise). Speed (4 cores): one epoch at
 the full run's size (280k rows and the held-out check) 23.7 s -> 15.5 s on one thread -> 5.0 s on four; a full
 `train-bot.js` run 32.2 -> 15.6 min, its training steps 20.3 -> 4.0 min (the old run shared the machine with other work
-for part of it). The Docker test stage now copies scripts/ for the new test. Known gap: a worker thread that dies
-mid-run is only noticed when the blocked main thread's wait times out (`STUCK_MS`, 5 minutes).
+for part of it). The Docker test stage now copies scripts/ for the new test, and icons/: test/blocked-names.test.js has
+read it since the ad-blocker rename, so the test image failed that test on main (checked on the stage's file set, as no
+Docker daemon runs here: 504/504; without scripts/ the new test fails). Known gap: a worker thread that dies mid-run is
+only noticed when the blocked main thread's wait times out (`STUCK_MS`, 5 minutes).
