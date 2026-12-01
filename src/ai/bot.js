@@ -74,6 +74,14 @@ const NEUTRAL_LAND = 60, DRY_EXPLORED = 0.9;
 // nothing to find. Over the sea, once the enemy's island has no building we remember and was all seen within
 // SEARCH_FRESH, the wave sails on to the next island instead (waveDest): matches end in a win, not a stand-off.
 const SEARCH_STEP = 4, SEARCH_FRESH = 2400;
+// Over the sea a wave too big to cross in one trip (more soldiers than its Transport Ships carry at once) lands at a
+// beachhead and gathers there before it attacks: a free coastal tile of the enemy island BEACH_RANGE tiles from its start
+// (BEACH_BEST preferred), BEACH_CLEAR from every Tower we know of (out of a Tower's reach, 9 at most), and near our own
+// base. Those ashore wait there until the whole party is across, until STAGE_WAIT ticks after the first boatload, or
+// until enemy soldiers come within 10 tiles, then all attack together. Before, each boatload landed by the enemy base,
+// under its Towers, and fought its whole army alone. A wave that crosses in one trip still lands by the enemy base:
+// gathering it gained nothing and cost the walk (12 seeds, medium vs medium, 45 min: 8 matches decided, not 11).
+const BEACH_RANGE = [12, 22], BEACH_BEST = 15, BEACH_CLEAR = 13, STAGE_WAIT = 1800;
 // Most of each building a policy may put up (Towers: the tier's count plus one), above anything the scripted rules
 // build, so a wrong decision can't fill the base with copies. Dropsites built by the resources come on top.
 const BUILD_CAP = { barracks: 4, storage_pit: 2, granary: 2, archery_range: 2, stable: 2 };
@@ -485,6 +493,8 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
       bot.sweepIdx = 0;
       bot.flank = null;
       sentTo.clear();
+      bot.beach = null;
+      bot.staging = false;
       for (const [id, job] of ferry) if (job.wave) {
         job.dest = { ...enemyStart };
         if (job.stage === 'sail') cmd({ type: 'unload', transportId: id, x: job.dest.x, y: job.dest.y });
@@ -685,7 +695,9 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   function rememberBuildings(enemies) {
     const visible = me.visible;
     for (const e of enemies) {
-      if (e.kind === 'building') seenBuildings.set(e.id, { x: e.x, y: e.y, size: e.size, owner: e.owner, lands: landsOf(e) });
+      if (e.kind === 'building') {
+        seenBuildings.set(e.id, { x: e.x, y: e.y, size: e.size, owner: e.owner, lands: landsOf(e), type: e.type });
+      }
       // A King is the round's target (Regicide, Kingdom Conquest): where it was last seen, kept like a building.
       else if (e.type === 'king') {
         seenBuildings.set(e.id, { x: Math.floor(e.x), y: Math.floor(e.y), size: 1, owner: e.owner, lands: new Set([massOf(e)]), key: true });
@@ -1079,7 +1091,8 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   }
   // Passengers with no job (a stray who boarded late): take them where the soldiers are going.
   function takeStrays(transport, home) {
-    const dest = bot.waveActive && overSea ? { ...waveDest() } : { x: home.x, y: home.y };
+    const target = bot.waveActive && overSea ? waveDest() : null;
+    const dest = !target ? { x: home.x, y: home.y } : { ...(target === enemyStart && bot.beach ? bot.beach : target) };
     const job = { stage: 'sail', ids: [...transport.cargo], dest, since: game.time, tries: 0 };
     ferry.set(transport.id, job);
     cmd({ type: 'unload', transportId: transport.id, x: job.dest.x, y: job.dest.y });
@@ -1131,7 +1144,8 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
       // Only the wave's own soldiers sail (bot.party), from wherever they wait, one land at a time (the nearest), to
       // waveDest; a boatload at a time, or the last few of them left on that land.
       // Hunting on another island (dest not the enemy's start), they are fetched from any land but that one.
-      const dest = waveDest(), destLand = massOf(dest), hunting = dest !== enemyStart;
+      const target = waveDest(), hunting = target !== enemyStart, dest = hunting ? target : bot.beach || enemyStart;
+      const destLand = massOf(dest);
       const pool = (hunting ? free.filter(u => u.relic === null && massOf(u) !== destLand) : waiting)
         .filter(u => !bot.party || bot.party.has(u.id));
       const first = nearestFirst(pool, transport)[0], goers = first ? pool.filter(u => sameLand(u, first)) : [];
@@ -1507,6 +1521,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const party = bot.party ? army.filter(u => bot.party.has(u.id)) : army, out = party.length ? party : army;
     const centre = centreOf(out);
     if (bot.march && marching(out, enemies, centre)) return;
+    if (bot.staging && stageAshore(out)) return;
     const targetFor = waveTargets(enemies, roundId, centre);
     const onTower = siegeOnTowers(out, enemies);
     const flanking = flankMoves(idle);
@@ -1578,6 +1593,53 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     searches.groups.get(best).push(soldier.id);
     return true;
   }
+  // ---- landing over the sea (see BEACH_RANGE) ----
+  // Per land mass, its coastal tiles: land beside deep water, where a transport can put soldiers ashore.
+  const coasts = new Map();
+  for (let i = 0; i < mass.length; i++) {
+    if (mass[i] < 0) continue;
+    const x = i % mapSize, y = Math.floor(i / mapSize);
+    const wet = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+      const nx = x + dx, ny = y + dy;
+      return nx >= 0 && ny >= 0 && nx < mapSize && ny < mapSize && map.tiles[ny * mapSize + nx] === WATER;
+    });
+    if (wet) (coasts.get(mass[i]) || coasts.set(mass[i], []).get(mass[i])).push(i);
+  }
+  // The beachhead for a wave over the sea, or null when the enemy island has no coast that fits.
+  function findBeach() {
+    const towers = [...seenBuildings.values()].filter(b => b.type === 'tower');
+    let best = null, bestScore = Infinity;
+    for (const i of coasts.get(enemyMass) || []) {
+      const x = i % mapSize, y = Math.floor(i / mapSize), d = Math.hypot(x + 0.5 - enemyStart.x, y + 0.5 - enemyStart.y);
+      if (d < BEACH_RANGE[0] || d > BEACH_RANGE[1] || game.occAt(x, y)) continue;
+      if (towers.some(t => Math.hypot(t.x + t.size / 2 - x - 0.5, t.y + t.size / 2 - y - 0.5) < BEACH_CLEAR)) continue;
+      const score = 3 * Math.abs(d - BEACH_BEST) + Math.hypot(x - homePoint.x, y - homePoint.y);
+      if (score < bestScore) { bestScore = score; best = { x, y }; }
+    }
+    return best;
+  }
+  // While the wave gathers at its beachhead: idle soldiers ashore walk to it, and true is returned (no attack orders).
+  // It ends (false, and bot.stormAt is set) once none of the party is still to come, STAGE_WAIT after the first landed,
+  // or when enemy soldiers come at those ashore; or at once when the wave is hunting on another island instead.
+  function stageAshore(out) {
+    const beachLand = massOf(bot.beach);
+    if (waveDest() !== enemyStart || beachLand !== enemyMass) { bot.staging = false; return false; }
+    let sailing = 0;
+    for (const unit of game.units.values()) if (unit.owner === pid && unit.aboard && bot.party?.has(unit.id)) sailing++;
+    const ashore = out.filter(u => massOf(u) === beachLand), behind = out.length - ashore.length + sailing;
+    if (ashore.length) bot.stageFrom ??= game.time;
+    const centre = ashore.length ? centreOf(ashore) : bot.beach;
+    const contact = ashore.length > 0 && dangers.some(e => massOf(e) === beachLand && dist(e, centre) < 10);
+    if (contact || (ashore.length && !behind) || (bot.stageFrom !== null && game.time - bot.stageFrom > STAGE_WAIT)) {
+      bot.staging = false;
+      bot.stormAt = game.time;
+      return false;
+    }
+    const strays = ashore.filter(u => u.order.type === 'idle' && dist(u, bot.beach) > 4);
+    if (strays.length) cmd({ type: 'move', ids: strays.map(u => u.id), x: bot.beach.x + 0.5, y: bot.beach.y + 0.5 });
+    return true;
+  }
+
   // Where an over-sea wave sails (see SEARCH_FRESH): the enemy's start while its island may still hold something; else
   // the nearest island (not ours) with an enemy building we remember, or the one with the spot unseen longest.
   function waveDest() {
@@ -1665,6 +1727,8 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     bot.march = null;
     huntedBy.clear();
     searchedBy.clear();
+    bot.beach = null;
+    bot.staging = false;
     bot.strategy = nextStrategy(bot.strategy);
   }
   const ownArmy = () => ownEntities('units').filter(u => u.cls !== 'civ' && u.type !== 'king' && !u.naval);
@@ -1732,7 +1796,11 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
       bot.waveActive = true;
       bot.waveAt = game.time;
       bot.waveSize = army.length;
-      bot.landedAt = bot.sailedAt = null;
+      bot.landedAt = bot.sailedAt = bot.stageFrom = bot.stormAt = null;
+      // Gathering ashore only pays when the wave needs more than one trip.
+      const lift = UNITS.transport_ship.carries * ownEntities('units').filter(u => u.cargo).length;
+      bot.beach = overSea && !rush && army.length > lift ? findBeach() : null;
+      bot.staging = !!bot.beach;
       bot.waves.push(bot.strategy);
       // A raid's party, and over the sea every wave: only the soldiers that set out go (the ferries carry only them);
       // soldiers trained meanwhile stay home for the next wave.
@@ -1764,7 +1832,8 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     if (ashore && bot.landedAt === null) bot.landedAt = game.time;
     if (3 * (out.length + sailing) < bot.waveSize) return true;
     if (!ashore && !sailing) return game.time - Math.max(bot.waveAt, bot.sailedAt ?? -Infinity) > OVERSEA_LAND;
-    return ashore && game.time - bot.landedAt >= OVERSEA_STALL && game.time - bot.killAt >= OVERSEA_STALL;
+    // Counted from the attack, not the landing, when the wave gathered at a beachhead first.
+    return ashore && game.time - Math.max(bot.landedAt, bot.stormAt ?? 0) >= OVERSEA_STALL && game.time - bot.killAt >= OVERSEA_STALL;
   }
   // Whether we have a Transport Ship: over the sea no wave sets out without one.
   function hasFerry() {

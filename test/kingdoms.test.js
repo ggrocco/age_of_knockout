@@ -288,7 +288,9 @@ test('island bots collect inherited armies and retarget active ferry destination
   const bot = createBot(g, 0, 'hard'); bot.think();
   const job = bot.ferry.get(transport.id);
   assert.ok(job?.wave); assert.ok(job.ids.length > 0);
-  const old = { ...job.dest }, enemy = g.map.starts.findIndex(s => s.x === old.x && s.y === old.y);
+  // The wave sails for a beachhead on its target's island (bot.js BEACH_RANGE): the target is the start nearest it.
+  const old = { ...job.dest }, enemy = [1, 2].sort((a, c) => Math.hypot(g.map.starts[a].x - old.x, g.map.starts[a].y - old.y)
+    - Math.hypot(g.map.starts[c].x - old.x, g.map.starts[c].y - old.y))[0];
   capture(g, enemy, 0); bot.think();
   assert.notDeepEqual(job.dest, old);
   assert.deepEqual(job.dest, bot.sweep[0]);
