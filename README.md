@@ -83,14 +83,16 @@ again short of yours before it attacks, so it arrives together instead of one so
 its own base is under attack, pulls back home when the fight around it turns clearly against it, and is called home
 when a big attack hits its base. Across the sea, a wave is the soldiers that set out: only they are ferried over (those
 trained meanwhile wait for the next one), and the wave is over once most of them are lost, once none has got across
-for four minutes, or once those ashore stop making kills; then the next wave comes with another plan. A wave with
+for four minutes, or once those ashore stop making kills; then the next wave comes with another plan. A wave too big to
+cross in one trip lands on a beach out of your Towers' reach and gathers there until it is all across (90 seconds at
+most, or until you come at it), then attacks together instead of one boatload at a time. A wave with
 nothing in sight goes back to the buildings of yours it has seen, a Dock included, and then searches: its soldiers fan
 out to the places it has not seen for longest, and across the sea, once your island is searched out, it sails on to
 the island where you are left. It keeps searching until the match is won. Its villagers run home from your soldiers
 and stay off that work while they are about, and any villager you kill is trained again: near the population limit its
 soldiers leave the room for them. On an island map, once its own island has no gold or stone left for the next age-up,
-it sends a few villagers by Transport Ship to the islands nobody starts on (the central island is rich in both), with
-up to three soldiers as an escort: they put up a Storage Pit and gather there while the escort fights off your soldiers,
+it sends a few villagers by Transport Ship to the islands nobody starts on (the central island is rich in both), never
+without an escort of two or three soldiers: they put up a Storage Pit and gather there while the escort fights off your soldiers,
 and sail home when it runs dry or you come in more strength than the escort can hold.
 
 ![Round 1 bracket: the rules, time limit and map, you against Ramses, the other first-round pairings, and the later rounds still to play](docs/screenshots/bracket.jpg)

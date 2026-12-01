@@ -458,3 +458,40 @@ at 40-45 min, five Blue and six Red villagers gathering on the central island be
 (screenshot), Red (the net) reached Industrial, Blue the Age of Sail, waves 6 and 3; no console errors. phone-shots.js:
 all four layouts pass and were inspected (no UI change). Not verified: training on the owner's Mac (no folder was
 shared with the session; trained here), a human playing against the new net, a physical iPhone.
+
+Crews never sail alone (2026-12-01, owner repeated "add an escort for the expedition crews" after the escort shipped:
+a crew still sailed alone when no soldier was idle at home, as Blue's did in the islands watch). A crew now waits until
+at least `ESCORT_MIN` = 2 soldiers are free at home (idle, or only walking: those sent home or between orders count too;
+never a wave's), and sails with up to `ESCORT` = 3 of them; meanwhile the bot trains soldiers as usual
+(`bot.escortShort` says a crew is waiting). Ruling: waiting for an escort can delay the climb in a long war; an
+unescorted crew used to be lost to the first raider. Executor rule only, no retraining.
+Checks: npm test 502/502 (new: with one soldier free the crew waits, then sails with two or more escorts; fails on the
+old bot; the other expedition tests now give the dry island three soldiers). npm run lint clean. bot-sim 12 and
+`bot-sim 4 medium,hard rivers learned`: all clean, max rej 0. Browser, the same islands watch
+(`?round=1&opp=hard&watch=1&map=islands&seed=4&timeLimit=0`, 60 min): both crews landed on the central island with three
+soldiers each (Blue's had sailed alone before), no console errors. phone-shots.js: all four layouts pass and were
+inspected. Not verified: a physical iPhone.
+
+Gather ashore before attacking (2026-12-01, owner: "make the bots gather the party ashore before attacking on islands
+if [you] think this [is] a good approach"). Each boatload used to land at the shore nearest the enemy start, inside its
+Towers' reach, and fight the whole defence alone. Now a wave with more soldiers than its Transport Ships carry at once
+lands at a beachhead (`findBeach`: a free coastal tile of the enemy island 12-22 tiles from its start, 15 preferred, 13
+or more from every Tower we have seen, nearest our base) and holds there (`stageAshore`, no attack orders) until the
+whole party is across, `STAGE_WAIT` = 90 s after the first boatload, or enemy soldiers come within 10 tiles; then it
+attacks together (`bot.stormAt`). The over-sea stall counts from the attack. A hunt for a beaten side's last island and a
+change of enemy in Kingdom Conquest skip the beach.
+Ruling (tuning): the first version gathered every wave and landed 18 tiles out: 12 seeds, islands, 45 min, matches
+decided before the cap: hard vs hard 5 -> 7, medium vs medium 11 -> 8 (medium waves cross in one trip, so gathering gave
+nothing and added the walk). Gathering only multi-trip waves, with a closer beach: hard 8/12, medium 10/12. Not the
+net's decision (ferrying and targeting are the scripted bot's code), so no retraining.
+Results: islands 60 min (era-reach 4), hard vs hard decided 1/4 -> 4/4 (first version). bot-sim 12 islands medium
+(25-min caps): Standard Game 5 decided both, Death Match 0 -> 1, Regicide 11 -> 9 (bigger waves gather before going for
+the King; noise or not at 12 seeds). Rivers bot-sim unchanged (no waves cross the sea there).
+Checks: npm test 503/503 (new in test/war-climb.test.js: with one transport for ten soldiers, the first boatload lands
+at the beachhead 14-24 tiles from the enemy base, holds without attacking while the rest come, then attacks with eight or
+more ashore; the Kingdom Conquest ferry test now takes the target as the start nearest the ferry's beachhead). npm run
+lint clean. bot-sim 12, `bot-sim 4 medium,hard rivers learned` and `bot-sim 12 medium,medium islands`: all clean, max
+rej 0. Browser (headless Chromium, `?round=1&opp=hard&watch=1&map=islands&seed=4&timeLimit=0`): at 16.8 min Red's first
+boatload of eight holds on Blue's shore 16 tiles from Blue's base, out of reach of its Towers, while five more come
+(screenshot); no console errors. phone-shots.js: all four layouts pass and were inspected. Not verified: a physical
+iPhone, a human defending against a gathered wave.

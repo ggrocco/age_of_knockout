@@ -59,7 +59,7 @@ test('at war from the Bronze Age on, a bot keeps the next age-up\'s gold once it
 
 // A hard bot (player 0) in the Iron Age on an island map with a Dock and two Transport Ships, attacking as soon as it
 // has 6 soldiers; sinkFerries: from the time the wave sets out, every Transport Ship it has is sunk at once.
-function islandWave(seed, sinkFerries) {
+function islandWave(seed, sinkFerries, transports = 2) {
   const g = createGame({ seed, mapType: 'islands', rules: noEnd, capTicks: Infinity });
   const b = createBot(g, 0, 'hard', { settings: { attackAt: 0, wave: 6 } }), s = g.map.starts[0];
   for (const p of g.players) { p.age = 'iron'; p.res = plenty(); p.explored.fill(1); }
@@ -70,7 +70,7 @@ function islandWave(seed, sinkFerries) {
     if (d < best && canPlace(g, 0, 'dock', x, y)) { best = d; spot = { x, y }; }
   }
   const dock = g.addBuilding('dock', 0, spot.x, spot.y, true);
-  for (let k = 0; k < 2; k++) { const at = g.findSpawn(dock, true); g.spawnUnit('transport_ship', 0, at.x, at.y); }
+  for (let k = 0; k < transports; k++) { const at = g.findSpawn(dock, true); g.spawnUnit('transport_ship', 0, at.x, at.y); }
   for (let k = 0; k < 10; k++) g.spawnUnit('swordsman', 0, s.x + 4 + (k % 4), s.y + 4 + Math.floor(k / 4));
   let sinking = false;
   const step = () => {
@@ -180,4 +180,29 @@ test('a paced opponent well ahead holds its fire while the human has a Town Cent
   g.remove([...g.buildings.values()].find(x => x.owner === 0 && x.type === 'town_center'));
   run(PACE_EVERY + 20);
   assert.equal(opp.holdFire, false, 'a side with no Town Center is finished off');
+});
+
+test('over the sea, a wave lands at a beachhead out of the Towers\' reach and gathers there before it attacks', () => {
+  // One transport for ten soldiers: two trips. The first boatload waits ashore for the second, then all attack.
+  const { g, b, step } = islandWave(2, false, 1), e = g.map.starts[1], mass = landMasses(g.map), n = g.map.size;
+  const land = p => mass[Math.floor(p.y) * n + Math.floor(p.x)];
+  assert.ok(b.beach, 'a beachhead was found');
+  const d = Math.hypot(b.beach.x + 0.5 - e.x, b.beach.y + 0.5 - e.y);
+  assert.ok(d >= 14 && d <= 24, `${d.toFixed(1)} tiles from the enemy base`);
+  assert.equal(land(b.beach), land(e), 'on the enemy island');
+  const party = () => [...g.units.values()].filter(u => b.party?.has(u.id));
+  const commanded = u => u.order.type === 'attack' && !u.order.auto;
+  let waited = false, stormed = null;
+  for (let t = 0; t < 20 * 300 && !stormed; t++) {
+    step();
+    const ashore = party().filter(u => !u.aboard && land(u) === land(e)), rest = party().length - ashore.length;
+    if (b.staging && ashore.length && rest) {
+      waited = true;
+      assert.ok(!ashore.some(commanded), 'no attack while the rest are still to come');
+    }
+    if (!b.staging && b.stormAt !== null && party().some(commanded)) stormed = { ashore: ashore.length, rest };
+  }
+  assert.ok(waited, 'the first boatload waited ashore for the rest');
+  assert.ok(stormed, 'then the wave attacked');
+  assert.ok(stormed.ashore >= 8, `together: ${stormed.ashore} ashore, ${stormed.rest} still to come`);
 });

@@ -130,7 +130,9 @@ Regicide, Wonder Race, Capture the Relics), nine eras (Stone to AI Future), on a
   only spend what leaves the next age-up affordable, so a bot at war still climbs. Over the sea a wave is the soldiers
   that set out (`bot.party`, the only ones ferried); it ends when two in three are lost, when none is across or at sea
   and no ferry has sailed for `OVERSEA_LAND`, or when those ashore stop getting kills (`OVERSEA_STALL`), and none sets
-  out without a Transport Ship. Waves go for enemy buildings they remember (`seenBuildings`) before sweeping the map
+  out without a Transport Ship. A wave too big to cross in one trip lands at a beachhead out of the Towers' reach
+  (`BEACH_RANGE`, `findBeach`) and gathers there (`stageAshore`) until it is all across, `STAGE_WAIT` has passed or the
+  enemy comes at it, then attacks together. Waves go for enemy buildings they remember (`seenBuildings`) before sweeping the map
   blind, and soldiers can target a Dock from its shore (`landsOf`). With its Town Center lost, a new one's cost is kept
   out of all other spending (`rebuildingTc`) and gatherers are moved to what it lacks; `test/war-climb.test.js` covers
   these. With nothing in sight and nothing remembered, a wave searches (`seenAt`, `search`): each soldier goes to the
@@ -138,8 +140,9 @@ Regicide, Wonder Race, Capture the Relics), nine eras (Stone to AI Future), on a
   is searched out, it sails on to the island where the enemy is left (`waveDest`). Expeditions (`EXPEDITION_KINDS`):
   when the next age-up is short of gold or stone the explored home island can no longer give, a crew of 3-6 villagers
   sails to a known pile on an island nobody starts on (or an unexplored one), puts up a Storage Pit and gathers there
-  (`workAbroad`), and comes home when it runs dry or enemies stronger than its escort come; up to `ESCORT` idle home
-  soldiers sail with it, guard it (`guardCrews`, out of the waves) and come home with it; home villagers are not sent
+  (`workAbroad`), and comes home when it runs dry or enemies stronger than its escort come; up to `ESCORT` free home
+  soldiers sail with it (it waits until at least `ESCORT_MIN` are free), guard it (`guardCrews`, out of the waves) and
+  come home with it; home villagers are not sent
   to a kind the island has run out of. `test/expedition.test.js` covers expeditions and searching. Also
   drives `?autoplay`. It uses every building, unit, upgrade and command: wall screens in front of its towers (never
   sealing its own ground: `keepsGroundOpen`), repair, re-staffing or deleting abandoned foundations, cancelling the
