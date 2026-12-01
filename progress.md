@@ -528,3 +528,16 @@ for part of it). The Docker test stage now copies scripts/ for the new test, and
 read it since the ad-blocker rename, so the test image failed that test on main (checked on the stage's file set, as no
 Docker daemon runs here: 504/504; without scripts/ the new test fails). Known gap: a worker thread that dies mid-run is
 only noticed when the blocked main thread's wait times out (`STUCK_MS`, 5 minutes).
+
+Retrained with the parallel trainer (2026-12-01, owner: "retrain the net with the new trainer"; then "update the README
+/ AGENTS.md / progress.md with the new training time"): `src/ai/learned/model.js` trained on main as of the parallel
+trainer, `node scripts/train-bot.js` with its defaults. Training time: 15 min 58 s on 4 cores (19:28:09 to 19:44:07),
+of which 4.2 min training (behaviour cloning 54 s, the four DAgger rounds 37, 44, 53 and 64 s with their held-out
+checks) and the rest the 200 + 30 scripted, 4 x 90 DAgger and 40 evaluation matches; the last old-trainer run took 32
+min, 20 of them training. README, AGENTS.md and the train-bot.js header say about 16 minutes. The file is byte for byte
+the one the trainer PR's check run gave from the same code an hour earlier (an end-to-end check that the same options
+give the same model). 622,492 thinks; held-out agreement 99.65% (99.69% on states the net played into; the old
+trainer's model 99.75% and 99.56%); evaluation vs the scripted bot of its tier 40/40 clean, 20 won (was 21; noise),
+mean age lead -0.1. The rare heads: on states the net played into, attack precision 95% / recall 94% (was 96% / 70%)
+and retreat 98% / 89% (was 90% / 68%); on held-out scripted matches attack 10% / 82% (87 positives), retreat 8% / 21%
+(38), castle recall 43%. README figures updated (99.65%, 99.69%, 20 of 40).

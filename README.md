@@ -441,9 +441,11 @@ scripted bot in `src/ai/bot.js`:
   recover from its own mistakes: in the first two rounds against the scripted bot, in the last two against itself, in
   every round and in a training-only Age Race (no attacks, the first to reach AI Future wins) that takes it through
   every Age. The scripted rules always give the answer, so this widens what the network has seen; it does not make it
-  play better than the scripted bot.
-- **How well it learned**: on matches it never trained on, its decisions match the scripted rules' 99.8% of the time
-  (99.6% in positions it played into itself). Against the scripted bot of its own tier it won 21 of 40 matches, with
+  play better than the scripted bot. A full run takes about 16 minutes on 4 cores: about 12 minutes of matches (one per
+  core at a time) and 4 of training, which uses every core too. The same options give the same model on any number of
+  cores.
+- **How well it learned**: on matches it never trained on, its decisions match the scripted rules' 99.65% of the time
+  (99.69% in positions it played into itself). Against the scripted bot of its own tier it won 20 of 40 matches, with
   both sides reaching about the same ages. Its weakest decisions are the rare ones: when to launch a wave, and when to
   pull a losing one back.
 - **Difficulty** (`src/ai/learned/pacer.js`): every 10 seconds the opponent compares its strength with yours and
