@@ -10,8 +10,12 @@
 //    goals and work rate varied at random, record every think's features and the scripted rules' intents. A quarter of
 //    them run to LONG_MATCH minutes instead of the round's 25, so the net also learns the later Ages at war (a human
 //    may set a longer time limit, or none).
-// 2. DAgger: the trained net plays (against itself or the scripted bot) while the scripted rules keep saying what they
-//    would have done; those thinks are added and the net trained on. This teaches it the states its own mistakes lead to.
+// 2. DAgger: the trained net plays while the scripted rules keep saying what they would have done; those thinks are
+//    added and the net trained on. This teaches it the states its own mistakes lead to. A curriculum: in the first half of
+//    the rounds the net plays the scripted bot, in the second half itself (every side a net), in every round, the
+//    training-only Age Race (src/rounds/index.js RACE: no attacks, first to AI Future wins) among them, so its own
+//    games through every Age are mixed into what it learns. The labels always come from the scripted rules: this widens
+//    the positions the net has seen, it does not make it play better than the scripted bot.
 // 3. Thresholds are tuned and the net is checked on held-out matches, then it plays the scripted bot of its own tier.
 // Everything is seeded: the same options give the same model.
 import { Worker } from 'node:worker_threads';
@@ -28,12 +32,12 @@ const args = parseArgs(process.argv.slice(2));
 const QUICK = !!args.quick;
 const OPTS = {
   matches: +(args.matches ?? (QUICK ? 24 : 200)), valid: +(args.valid ?? (QUICK ? 6 : 30)),
-  dagger: +(args.dagger ?? (QUICK ? 1 : 3)), daggerMatches: +(args['dagger-matches'] ?? (QUICK ? 12 : 90)),
+  dagger: +(args.dagger ?? (QUICK ? 2 : 4)), daggerMatches: +(args['dagger-matches'] ?? (QUICK ? 12 : 90)),
   evalMatches: +(args.eval ?? (QUICK ? 6 : 40)), epochs: +(args.epochs ?? (QUICK ? 4 : 14)),
   hidden: String(args.hidden ?? '96,96').split(',').map(Number), seed: +(args.seed ?? 1),
   out: args.out ?? fileURLToPath(new URL('../src/ai/learned/model.js', import.meta.url)),
 };
-const ROUNDS = ['conquest', 'deathmatch', 'regicide', 'wonder', 'relics', 'conquest', 'regicide', 'relics', 'kingdoms'];
+const ROUNDS = ['conquest', 'deathmatch', 'regicide', 'wonder', 'relics', 'conquest', 'regicide', 'relics', 'kingdoms', 'race'];
 const TIERS = ['relaxed', 'easy', 'easy', 'medium', 'medium', 'medium', 'hard', 'hard', 'hard'];
 const LONG_MATCH = 60, LONG_SHARE = 0.25; // minutes; share of the training matches that long
 const log = (...items) => console.log(new Date().toISOString().slice(11, 19), ...items);
@@ -50,8 +54,9 @@ function parseArgs(list) {
 }
 
 // Match specs, drawn from a seeded stream: `count` matches with seeds from `seedBase`. kind: 'teacher' (scripted bots
-// play and are recorded), 'dagger' (the net plays one or both sides and is labelled) or 'eval' (net vs scripted bot).
-function makeJobs(kind, count, seedBase) {
+// play and are recorded), 'dagger' (the net plays one side against the scripted bot, or with selfPlay every side, and is
+// labelled) or 'eval' (net vs scripted bot).
+function makeJobs(kind, count, seedBase, selfPlay = false) {
   const rng = makeRng(OPTS.seed * 1000003 + seedBase), pick = list => list[rng.int(list.length)], jobs = [];
   for (let i = 0; i < count; i++) {
     const round = kind === 'eval' ? ROUNDS[i % 5] : pick(ROUNDS), players = round === 'kingdoms' ? 4 : 2;
@@ -60,10 +65,11 @@ function makeJobs(kind, count, seedBase) {
     const varied = kind !== 'eval' && rng.next() < 0.6;
     const goals = tiers.map(() => varied ? 0.6 + 1.3 * rng.next() : 1);
     const workRate = kind !== 'eval' && rng.next() < 0.5 ? tiers.map(() => 0.4 + 1.2 * rng.next()) : null;
-    const both = kind === 'dagger' && rng.next() < 0.5;
+    const both = kind === 'dagger' && selfPlay;
     const learned = tiers.map((_, pid) => kind === 'teacher' ? false
       : kind === 'eval' ? pid === i % 2 : both || pid === i % players);
-    const timeLimit = kind !== 'eval' && rng.next() < LONG_SHARE ? LONG_MATCH : undefined;
+    // The Age Race keeps its own long cap (it ends at AI Future).
+    const timeLimit = kind !== 'eval' && round !== 'race' && rng.next() < LONG_SHARE ? LONG_MATCH : undefined;
     jobs.push({
       id: `${kind}-${i}`, round, seed: seedBase + i, mapType: i % 2 ? 'islands' : 'rivers', tiers, goals, workRate,
       timeLimit, learned, record: kind !== 'eval', recordTeacher: kind === 'teacher', keep: 0.3, teacherShare: 0,
@@ -134,9 +140,10 @@ async function main() {
   write(net, { stage: 'behaviour cloning' });
   let all = teacherTrain, daggerValid = null;
   for (let round = 1; round <= OPTS.dagger; round++) {
-    log(`DAgger round ${round}: ${OPTS.daggerMatches} matches with the net playing`);
+    const selfPlay = round > Math.ceil(OPTS.dagger / 2);
+    log(`DAgger round ${round}: ${OPTS.daggerMatches} matches, the net against ${selfPlay ? 'itself' : 'the scripted bot'}`);
     const stored = storeModel(net, { features: FEATURE_NAMES });
-    const jobs = makeJobs('dagger', OPTS.daggerMatches, 20000 + round * 1000);
+    const jobs = makeJobs('dagger', OPTS.daggerMatches, 20000 + round * 1000, selfPlay);
     const results = await runJobs(jobs, stored);
     const held = results.filter((_, i) => i % 7 === 6), used = results.filter((_, i) => i % 7 !== 6);
     daggerValid = daggerValid ? mergeDatasets([daggerValid, asDataset(held)]) : asDataset(held);

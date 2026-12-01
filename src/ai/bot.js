@@ -53,6 +53,22 @@ export const CLIMB_FIRST = 'bronze';
 // wave never ended: the ferries kept feeding it soldiers trained at home, one boatload at a time, and the next plan was
 // never drawn. No wave sets out over the sea without a Transport Ship.
 const OVERSEA_LAND = 4800, OVERSEA_STALL = 2400;
+// Expeditions. An island map's home island holds what about four Ages need; after that its gold or stone runs out, and
+// loose piles come back only on the islands nobody starts on (the central one, rich and untouched). When the next age-up
+// needs a kind (less than its cost plus EXPEDITION_MARGIN) that the home island can no longer give (no pile, no Mine, no
+// Mine we can place and pay for), a crew of villagers sails to the nearest known pile of it on such an island, or to
+// look round one still unexplored. Abroad they put up a Storage Pit and gather what the island has, and sail home when
+// it has nothing left for them or enemy soldiers turn up. One crew at a time, EXPEDITION_REST ticks apart; islands
+// smaller than NEUTRAL_LAND tiles are not worth the trip, and a bot with fewer than EXPEDITION_MIN villagers stays home.
+export const EXPEDITION_KINDS = ['gold', 'stone'];
+const EXPEDITION_MARGIN = 300, EXPEDITION_REST = 2400, EXPEDITION_MIN = 10;
+const NEUTRAL_LAND = 60, DRY_EXPLORED = 0.9;
+// Searching. A wave with nothing in sight and no remembered building to go to searches: each idle soldier goes to the
+// spot on its land (every SEARCH_STEP-th tile each way) we have not seen for longest, a little out of its way at most,
+// and not where others were just sent, so the army fans out over the fog. A spot seen within SEARCH_FRESH ticks has
+// nothing to find. Over the sea, once the enemy's island has no building we remember and was all seen within
+// SEARCH_FRESH, the wave sails on to the next island instead (waveDest): matches end in a win, not a stand-off.
+const SEARCH_STEP = 4, SEARCH_FRESH = 2400;
 // Most of each building a policy may put up (Towers: the tier's count plus one), above anything the scripted rules
 // build, so a wrong decision can't fill the base with copies. Dropsites built by the resources come on top.
 const BUILD_CAP = { barracks: 4, storage_pit: 2, granary: 2, archery_range: 2, stable: 2 };
@@ -182,7 +198,7 @@ function nearestReachable(map, reach, point) {
 
 // The macro decisions a policy can make each think, in place of the scripted rules (see teacherIntents): yes/no
 // intents, one per building the bot puts up, the unit counter-pick and the villagers' split between the resources.
-export const INTENTS = ['villager', 'house', 'save', 'age', 'army', 'attack', 'retreat'];
+export const INTENTS = ['villager', 'house', 'save', 'age', 'army', 'attack', 'retreat', 'expedition'];
 export const BUILD_INTENTS = ['town_center', 'barracks', 'storage_pit', 'granary', 'archery_range', 'stable', 'market',
   'government_center', 'tower', 'gate', 'castle', 'wonder'];
 export const COUNTERS = Object.keys(PREF);
@@ -249,6 +265,8 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   // one's cost untouched too: else every 100 wood went into a Dock sunk as fast as it went up, or a Farm, and the Town
   // Center (and every later age-up) never came back. keepTc: false for the Town Center itself.
   let rebuildingTc = false;
+  // The centre of the base and the land mass it stands on, set each think.
+  let homePoint = map.starts[pid], homeLand = homeMass;
   const canPay = (cost, keepTc = rebuildingTc) => {
     const reserves = [wonderReserve(), keepTc ? BUILDINGS.town_center.cost : null].filter(Boolean);
     if (!reserves.length) return canAfford(me, cost);
@@ -309,7 +327,8 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     if (!(type === 'wonder' ? canAfford(me, def.cost) : canPay(def.cost, rebuildingTc && type !== 'town_center'))) return false;
     const spot = spotNear(type, around);
     if (!spot) return false;
-    const builders = nearestFirst(vills.filter(v => v.order.type !== 'build'), spot).slice(0, builderCount);
+    const builders = nearestFirst(vills.filter(v => v.order.type !== 'build' && !ferried.has(v.id) && sameLand(v, spot)), spot)
+      .slice(0, builderCount);
     if (!builders.length) return false;
     return cmd({ type: 'build', ids: builders.map(v => v.id), building: type, x: spot.x, y: spot.y });
   }
@@ -410,7 +429,9 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
       }
       // Three calls with no progress: wait to delete it.
       if (working.has(foundation.id) || sent >= 2 || record.sends >= 3) continue;
-      const builder = nearestFirst(vills.filter(notBuildingOrRepairing), foundation)[0];
+      const lands = landsOf(foundation);
+      const builder = nearestFirst(vills.filter(v => notBuildingOrRepairing(v) && !ferried.has(v.id) && lands.has(massOf(v))),
+        foundation)[0];
       if (builder && cmd({ type: 'construct', ids: [builder.id], targetId: foundation.id })) {
         record.sends++;
         sent++;
@@ -440,7 +461,9 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const target = damaged.sort((a, c) => a.hp / a.maxHp - c.hp / c.maxHp)[0];
     if (!target) return;
     const crew = target.type === 'town_center' || target.type === 'castle' ? 2 : 1;
-    const ids = nearestFirst(vills.filter(notBuildingOrRepairing), target).slice(0, crew).map(v => v.id);
+    const lands = landsOf(target);
+    const ids = nearestFirst(vills.filter(v => notBuildingOrRepairing(v) && !ferried.has(v.id) && lands.has(massOf(v))), target)
+      .slice(0, crew).map(v => v.id);
     if (ids.length) cmd({ type: 'repair', ids, targetId: target.id });
   }
 
@@ -469,21 +492,26 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const roundId = game.rules ? game.rules.id : 'conquest';
     if (!anyBase && !vills.length && !army.length) return;
     rebuildingTc = vills.length > 0 && !buildings.some(b => b.type === 'town_center');
-    const home = anyBase ? centerOf(anyBase) : (units[0] || map.starts[pid]);
+    const home = homePoint = anyBase ? centerOf(anyBase) : (units[0] || map.starts[pid]);
+    homeLand = massOf(home);
+    // The home workforce (on the home island, not in a ferry job) and the villagers on another island.
+    const workers = vills.filter(v => massOf(v) === homeLand && !ferried.has(v.id));
+    const abroad = vills.filter(v => massOf(v) !== homeLand);
     const visible = game.visibleEntities(pid);
     const enemies = visible.filter(e => (game.players.length === 2 ? e.owner === enemyPid
       : e.owner != null && e.owner !== pid && !game.players[e.owner].defeated) && (e.kind === 'unit' || e.kind === 'building'));
     dangers = enemies.filter(e => e.kind === 'unit' && e.cls !== 'civ' && !e.naval);
     rememberBuildings(enemies);
+    for (let i = 0; i < seenAt.length; i++) if (me.visible[i]) seenAt[i] = game.time;
 
-    const ctx = { buildings, done, tc, units, vills, army, ships, roundId, home, enemies };
+    const ctx = { buildings, done, tc, units, vills, workers, abroad, army, ships, roundId, home, enemies };
     const macro = bot.macro = policy ? policy.plan(observation(ctx)) : null;
-    flee(vills, home);
+    flee(workers, home);
     saveQueues(done, enemies);
     if (macro) { learnedThink(macro, ctx); return; }
     trainVillagers(tc, vills, done);
     buildHouses(buildings, vills, home, roundId);
-    const free = vills.filter(v => v.order.type !== 'build');
+    const free = workers.filter(v => v.order.type !== 'build');
     if (roundId === 'kingdoms' && !buildings.some(b => b.type === 'castle') && ageIndex(me.age) >= ageIndex('medieval')) {
       tryBuild('castle', free, home);
     }
@@ -496,9 +524,11 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     if (!bot.saving) research(done);
     buildWonder(buildings, vills, free, home, roundId);
 
-    const idle = vills.filter(v => v.order.type === 'idle' && !hiding(v));
-    if (idle.length) assign(idle, vills, home, done);
-    rebalanceForAgeUp(vills, home, done);
+    const idle = workers.filter(v => v.order.type === 'idle' && !hiding(v));
+    if (idle.length) assign(idle, workers, home, done);
+    rebalanceForAgeUp(workers, home, done);
+    bot.expeditionWanted = !!expeditionPlan(ctx);
+    workAbroad(abroad, done);
 
     trainArmy(army, ships, vills, tc, done, enemies, roundId);
     orderArmy(army, enemies, home, roundId, buildings, vills);
@@ -509,13 +539,13 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   // The same steps as the scripted think, with the macro decisions taken from `macro`. Only sanity limits stay: what the
   // sim would refuse anyway, at most BUILD_CAP of a building, the tier's own peace rules (grace, attackAge) for waves.
   function learnedThink(macro, ctx) {
-    const { buildings, done, tc, vills, army, ships, roundId, home, enemies } = ctx;
+    const { buildings, done, tc, vills, workers, abroad, army, ships, roundId, home, enemies } = ctx;
     if (macro.villager && tc && tc.queue.length < 2) trainVillager(tc);
     const housesBuilding = buildings.filter(b => b.type === 'house' && !b.constructed).length;
     if (macro.house && vills.length && me.popCap < popLimit(me.age) && housesBuilding < (roundId === 'deathmatch' ? 3 : 1)) {
       tryBuild('house', vills, home);
     }
-    const free = vills.filter(v => v.order.type !== 'build');
+    const free = workers.filter(v => v.order.type !== 'build');
     // In the scripted order: the base, then the age-up (it gets the resources first), then the era's buildings.
     for (const type of BASE_BUILDS) if (macro[type]) learnedBuild(type, tc, buildings, vills, free, home);
     bot.saving = !!macro.save && ageIndex(me.age) < AGES.length - 1;
@@ -528,9 +558,11 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     if (macro.wonder) learnedBuild('wonder', tc, buildings, vills, free, home);
     staffWonder(buildings, free);
     learnedShares = macro.shares || null;
-    const idle = vills.filter(v => v.order.type === 'idle' && !hiding(v));
-    if (idle.length) assign(idle, vills, home, done);
-    rebalanceForAgeUp(vills, home, done);
+    const idle = workers.filter(v => v.order.type === 'idle' && !hiding(v));
+    if (idle.length) assign(idle, workers, home, done);
+    rebalanceForAgeUp(workers, home, done);
+    bot.expeditionWanted = !!macro.expedition;
+    workAbroad(abroad, done);
     if (macro.army) produceArmy(army, ships, vills, tc, done, macro.counter, roundId);
     orderArmy(army, enemies, home, roundId, buildings, vills, macro);
     navy(ships, done, buildings, free, enemies, home, roundId, army);
@@ -576,7 +608,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const needWave = rush ? 5 : Math.max(5, sized);
     const needTime = Math.max(settings.grace, rush ? 3600 : dm ? 9000 : settings.attackAt);
     const ready = game.time >= Math.max(needTime, bot.restUntil) && ageIndex(me.age) >= ageIndex(settings.attackAge)
-      && (!overSea || hasFerry());
+      && (!overSea || hasFerry()) && !game.rules?.peaceful;
     const out = bot.party ? army.filter(u => bot.party.has(u.id)) : army, centre = out.length ? centreOf(out) : home;
     return {
       count, armyCap, roundCap, armyQueued, armyCount: army.length + armyQueued, threats, needWave, needTime, ready,
@@ -584,6 +616,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
       aboard: unitsAboard(), killAt: me.kills !== bot.kills ? game.time : bot.killAt, villagerTarget: villagerTarget(),
       villagersQueued: queuedOfType(done, 'villager'), housesBuilding: buildings.filter(b => b.type === 'house' && !b.constructed).length,
       leavesTower: leavesAgeUp(BUILDINGS.tower.cost), tcQueue: tc ? tc.queue.length : 0,
+      expedition: expeditionPlan(ctx), trip: expeditionState(),
     };
   }
   // The scripted rules' macro decisions for the state at the start of this think: the labels a learned policy imitates.
@@ -633,6 +666,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
       attack: army.length > 0 && !bot.waveActive && sit.ready && !sit.threats.length && army.length >= sit.needWave,
       retreat: army.length > 0 && bot.waveActive && !sit.aboard && !overSea && roundId !== 'wonder'
         && !!(losing || (plan.retreat && (stalled || sit.out.length * 2 < bot.waveSize))),
+      expedition: !!sit.expedition,
       ...builds,
       counter: dominantEnemyClass(enemies) || 'default',
       shares: dm ? { food: 0.5, wood: 0.5, gold: 0, stone: 0 } : { ...shares },
@@ -817,7 +851,8 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const ageCost = rebuildingTc ? BUILDINGS.town_center.cost : nextAge && !me.ageUp ? AGE_COST[nextAge].cost : null;
     if (!ageCost || game.time - (bot.shiftedAt ?? -Infinity) < 200) return;
     const gatherersOf = kind => vills.filter(v => v.order.type === 'gather' && v.order.kind === kind);
-    const short = SHORTFALL_ORDER.find(kind => me.res[kind] < ageCost[kind]);
+    const dry = expeditionState().dry; // nothing at home to send them to: that kind comes by expedition
+    const short = SHORTFALL_ORDER.find(kind => me.res[kind] < ageCost[kind] && !dry[kind]);
     if (!short) return;
     const surplus = SURPLUS_ORDER.find(kind => kind !== short && me.res[kind] - (ageCost[kind] || 0) > 400
       && gatherersOf(kind).length > (kind === 'wood' ? vills.length * 0.2 : 0));
@@ -932,7 +967,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const transports = ships.filter(u => u.cargo);
     // Transport Ships, first in the Dock's queue, when there is somewhere to go that soldiers can't walk to.
     const relicsAcross = roundId === 'relics' && [...game.relics.values()].some(r => massOf(r) !== homeMass);
-    const needFerries = overSea || relicsAcross;
+    const needFerries = overSea || relicsAcross || bot.expeditionWanted;
     if (needFerries && transports.length + queuedOfType(done, 'transport_ship') < settings.transports) {
       trainAtDock(dock, 'transport_ship', transports.length > 0); // the first is never held back: no wave goes without
     }
@@ -1035,7 +1070,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   }
   // Passengers with no job (a stray who boarded late): take them where the soldiers are going.
   function takeStrays(transport, home) {
-    const dest = bot.waveActive && overSea ? { x: enemyStart.x, y: enemyStart.y } : { x: home.x, y: home.y };
+    const dest = bot.waveActive && overSea ? { ...waveDest() } : { x: home.x, y: home.y };
     const job = { stage: 'sail', ids: [...transport.cargo], dest, since: game.time, tries: 0 };
     ferry.set(transport.id, job);
     cmd({ type: 'unload', transportId: transport.id, x: job.dest.x, y: job.dest.y });
@@ -1045,7 +1080,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     if (!plan?.units.length) return;
     const units = plan.units.slice(0, UNITS.transport_ship.carries - transport.cargo.length);
     const job = { stage: 'load', ids: units.map(u => u.id), dest: { x: plan.dest.x, y: plan.dest.y }, relic: plan.relic,
-      wave: plan.wave, since: game.time, tries: 0 };
+      wave: plan.wave, expedition: !!plan.expedition, since: game.time, tries: 0 };
     ferry.set(transport.id, job);
     for (const id of job.ids) ferried.add(id);
     cmd({ type: 'board', ids: job.ids, transportId: transport.id });
@@ -1066,17 +1101,34 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
       waiting = pickup ? stranded.filter(u => sameLand(u, pickup)) : [];
     }
     if (carriers.length) return { units: carriers.slice(0, capacity), dest: home, relic: null, wave: false };
+    // Villagers abroad with nothing left to do there, or in danger, come home; then a new crew may set out.
+    const homeward = ownEntities('units').filter(u => u.type === 'villager' && homebound.has(u.id) && !ferried.has(u.id)
+      && massOf(u) >= 0 && massOf(u) !== homeLand);
+    if (homeward.length) {
+      const first = nearestFirst(homeward, transport)[0];
+      return { units: homeward.filter(u => sameLand(u, first)).slice(0, capacity), dest: home, relic: null, wave: false };
+    }
+    const crew = bot.expeditionWanted && expeditionCrew(transport);
+    if (crew) return crew;
     if (loose && waiting.length) {
       const squad = nearestFirst(waiting.filter(u => u.cls !== 'siege'), transport).slice(0, Math.min(capacity, 5));
       return { units: squad, dest: loose, relic: loose.id, wave: false };
     }
-    if (bot.waveActive && overSea) {
-      // Only the wave's own soldiers sail (bot.party); a boatload at a time, or the last few of them left at home.
-      const goers = bot.party ? waiting.filter(u => bot.party.has(u.id)) : waiting;
+    // Capture the Relics is won with relics: while our soldiers across the sea fetch or hold one, the transports stay
+    // for them instead of carrying a wave.
+    const relicWork = roundId === 'relics' && army.some(u => massOf(u) !== homeLand && (u.relic !== null || u.order.type === 'relic'));
+    if (bot.waveActive && overSea && !relicWork) {
+      // Only the wave's own soldiers sail (bot.party), from wherever they wait, one land at a time (the nearest), to
+      // waveDest; a boatload at a time, or the last few of them left on that land.
+      // Hunting on another island (dest not the enemy's start), they are fetched from any land but that one.
+      const dest = waveDest(), destLand = massOf(dest), hunting = dest !== enemyStart;
+      const pool = (hunting ? free.filter(u => u.relic === null && massOf(u) !== destLand) : waiting)
+        .filter(u => !bot.party || bot.party.has(u.id));
+      const first = nearestFirst(pool, transport)[0], goers = first ? pool.filter(u => sameLand(u, first)) : [];
       const left = bot.party
         ? army.filter(u => bot.party.has(u.id) && !ferried.has(u.id) && sameLand(u, goers[0] || home)).length : Infinity;
       if (goers.length && goers.length >= Math.min(4, capacity, left)) {
-        return { units: nearestFirst(goers, transport).slice(0, capacity), dest: enemyStart, relic: null, wave: true };
+        return { units: nearestFirst(goers, transport).slice(0, capacity), dest, relic: null, wave: true };
       }
     }
     return null;
@@ -1090,7 +1142,10 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const alive = job.ids.map(id => game.entities.get(id)).filter(u => u && !u.dead);
     const aboard = alive.filter(u => u.aboard === transport.id);
     const coming = alive.filter(u => !u.aboard && u.order.type === 'board' && u.order.target === transport.id);
-    const tookTooLong = game.time - job.since > 900;
+    // 45 s from the first one aboard, not from the job's start: a transport sailing in from across the map used to leave
+    // with the one passenger who had made it aboard by then.
+    if (aboard.length) job.boardedAt ??= game.time;
+    const tookTooLong = aboard.length && game.time - job.boardedAt > 900;
     if (aboard.length && ((!coming.length && !convoyStillLoading(transport, job)) || tookTooLong)) {
       setSail(transport, job, aboard, coming);
     } else if (!coming.length || game.time - job.since > 2400) ferry.delete(transport.id);
@@ -1122,6 +1177,143 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     // The unload stopped short: try again, then bring them home.
     if (++job.tries > 3) job.dest = { x: home.x, y: home.y };
     cmd({ type: 'unload', transportId: transport.id, x: job.dest.x, y: job.dest.y });
+  }
+
+  // ---- expeditions (see EXPEDITION_KINDS) ----
+  // The land masses no player starts on and big enough to be worth the trip, each with its tiles and the tile nearest
+  // its middle. Fixed terrain, worked out once.
+  const neutralLands = (() => {
+    const starts = new Set(map.starts.map(massOf)), byId = new Map();
+    for (let i = 0; i < mass.length; i++) {
+      if (mass[i] < 0 || starts.has(mass[i])) continue;
+      if (!byId.has(mass[i])) byId.set(mass[i], []);
+      byId.get(mass[i]).push(i);
+    }
+    return [...byId].filter(([, tiles]) => tiles.length >= NEUTRAL_LAND).map(([id, tiles]) => {
+      const tile = i => ({ x: i % mapSize + 0.5, y: Math.floor(i / mapSize) + 0.5 });
+      const mid = tiles.reduce((sum, i) => ({ x: sum.x + tile(i).x / tiles.length, y: sum.y + tile(i).y / tiles.length }),
+        { x: 0, y: 0 });
+      return { id, tiles, centre: nearestFirst(tiles.map(tile), mid)[0] };
+    });
+  })();
+  const neutralLand = id => neutralLands.find(land => land.id === id);
+  // Share of a land mass's tiles explored, worked out at most every 10 s.
+  const landTiles = new Map(), explorations = new Map();
+  for (let i = 0; i < mass.length; i++) if (mass[i] >= 0) (landTiles.get(mass[i]) || landTiles.set(mass[i], []).get(mass[i])).push(i);
+  function exploredShare(land) {
+    const cached = explorations.get(land);
+    if (cached && game.time - cached.at < 200) return cached.share;
+    const tiles = landTiles.get(land) || [];
+    const share = tiles.length ? tiles.reduce((sum, i) => sum + me.explored[i], 0) / tiles.length : 1;
+    explorations.set(land, { at: game.time, share });
+    return share;
+  }
+  const homebound = new Set(); // villagers abroad who are to be ferried home
+  // What the home island still gives and what lies across the sea, once per think: dry (kind -> the home island can no
+  // longer give it), piles (kind -> the nearest known pile of it on a neutral island, out of danger), unexplored (the
+  // nearest neutral island still mostly unexplored), out (villagers abroad) and underway (a crew of three or more abroad,
+  // or one on its way).
+  let tripState = null;
+  function expeditionState() {
+    if (tripState && tripState.at === game.time) return tripState;
+    const known = game.knownResources(pid), state = { at: game.time, dry: {}, piles: {}, unexplored: null, out: 0, underway: false };
+    for (const kind of EXPEDITION_KINDS) {
+      state.dry[kind] = homeDry(kind, known);
+      state.piles[kind] = neutralLands.length ? nearestFirst(known.filter(r => RES_KIND[r.type] === kind && r.amount > 0
+        && neutralLand(massOf(r)) && !dangerNear(r, 8)), homePoint)[0] || null : null;
+    }
+    state.unexplored = nearestFirst(neutralLands.filter(land => exploredShare(land.id) < 0.5).map(land => land.centre),
+      homePoint)[0] || null;
+    state.out = ownEntities('units').filter(u => u.type === 'villager' && massOf(u) !== homeLand).length;
+    state.underway = state.out >= 3 || [...ferry.values()].some(job => job.expedition); // fewer: a crew tops them up
+    return tripState = state;
+  }
+  // The home island can no longer give `kind`: it is explored (DRY_EXPLORED of it; before that its villagers go and
+  // look), no known pile of it is on our land, no Mine of it is going up or has ore left, and none could be placed and
+  // paid for now. On a Rivers map the home land is the whole map and is never that explored.
+  function homeDry(kind, known) {
+    if (exploredShare(homeLand) < DRY_EXPLORED) return false;
+    if (known.some(r => RES_KIND[r.type] === kind && r.type !== 'fish' && r.amount > 0 && massOf(r) === homeLand)) return false;
+    for (const b of ownEntities('buildings')) {
+      if (b.type === 'mine' && b.gatherType === kind && (!b.constructed || b.amount > 0)) return false;
+    }
+    return !(ageIndex(me.age) >= ageIndex(BUILDINGS.mine.age) && canAfford(me, BUILDINGS.mine.cost) && mineSpot(kind, homePoint));
+  }
+  // Where a crew would go now: the first dry kind with a known pile abroad, else any dry kind to an unexplored island.
+  // `needed` keeps to the kinds the next age-up is short of (the scripted rule); null when there is nowhere to go.
+  function expeditionTarget(needed) {
+    if (!neutralLands.length || ageIndex(me.age) < ageIndex(UNITS.transport_ship.age)) return null;
+    const state = expeditionState(), next = AGES[ageIndex(me.age) + 1], ageCost = next ? AGE_COST[next].cost : {};
+    const kinds = EXPEDITION_KINDS.filter(kind => state.dry[kind]
+      && (!needed || me.res[kind] < (ageCost[kind] || 0) + EXPEDITION_MARGIN));
+    const kind = kinds.find(k => state.piles[k]);
+    if (kind) return { kind, target: state.piles[kind] };
+    return kinds.length && state.unexplored ? { kind: kinds[0], target: state.unexplored } : null;
+  }
+  // The scripted rules' decision: an expedition is wanted (the `expedition` intent) when there are villagers to spare
+  // and the next age-up is short of a kind the home island can no longer give and some island across the sea may have.
+  function expeditionPlan(ctx) {
+    if (ctx.roundId === 'wonder' || ctx.vills.length < EXPEDITION_MIN) return null;
+    return expeditionTarget(true);
+  }
+  // A ferry job for a new crew, when fewer than three villagers are abroad, none is on its way and the last crew set out
+  // EXPEDITION_REST ago: three to six of the home villagers at work (not building) nearest the transport, to the target. They take the Storage Pit's wood
+  // with them in the stockpile, so none sets out without it.
+  function expeditionCrew(transport) {
+    const state = expeditionState();
+    if (state.underway || game.time - (bot.expeditionAt ?? -Infinity) < EXPEDITION_REST) return null;
+    const plan = expeditionTarget(false);
+    if (!plan || !canAfford(me, BUILDINGS.storage_pit.cost)) return null;
+    const vills = ownEntities('units').filter(u => u.type === 'villager');
+    const size = Math.min(6, Math.max(3, Math.round(vills.length / 6)));
+    const crew = nearestFirst(vills.filter(v => massOf(v) === homeLand && !ferried.has(v.id) && !hiding(v)
+      && (v.order.type === 'gather' || v.order.type === 'idle' || v.order.type === 'move')), transport).slice(0, size);
+    if (crew.length < 3) return null;
+    bot.expeditionAt = game.time;
+    bot.expeditionKind = plan.kind;
+    bot.expeditions = (bot.expeditions || 0) + 1;
+    return { units: crew, dest: plan.target, relic: null, wave: false, expedition: true };
+  }
+  // Villagers on another island (an expedition's crew, or inherited in Kingdom Conquest): idle ones gather the island's
+  // gold, stone or wood (the expedition's kind first), putting up a Storage Pit by it first; with nothing known there they
+  // look round the island's unexplored ground; with nothing left at all, or enemy soldiers at hand, they are homebound
+  // and a ferry takes them home (planFerryJob).
+  function workAbroad(abroad, done) {
+    for (const id of homebound) {
+      const villager = game.entities.get(id);
+      if (!villager || villager.dead || (!villager.aboard && massOf(villager) === homeLand)) homebound.delete(id);
+    }
+    if (!abroad.length) return;
+    const known = game.knownResources(pid).filter(r => r.type !== 'fish' && r.amount > 0 && !dangerNear(r, 7));
+    const kinds = [...new Set([bot.expeditionKind, 'gold', 'stone', 'wood'].filter(Boolean))];
+    for (const villager of abroad) {
+      if (dangerNear(villager, 6)) homebound.add(villager.id);
+      if (homebound.has(villager.id) || ferried.has(villager.id) || villager.order.type !== 'idle') continue;
+      const here = known.filter(r => sameLand(r, villager));
+      let kind = null, target = null;
+      for (const k of kinds) {
+        target = nearestFirst(here.filter(r => RES_KIND[r.type] === k), villager)[0];
+        if (target) { kind = k; break; }
+      }
+      if (target) {
+        if (!buildDropsiteBy(villager, kind, target, done)) cmd({ type: 'gather', ids: [villager.id], resourceId: target.id });
+        continue;
+      }
+      const spot = unexploredSpot(neutralLand(massOf(villager)), villager);
+      if (spot) cmd({ type: 'move', ids: [villager.id], x: spot.x, y: spot.y });
+      else homebound.add(villager.id);
+    }
+  }
+  // The unexplored tile of `land` nearest `from`, or null (land is null off the neutral islands).
+  function unexploredSpot(land, from) {
+    if (!land) return null;
+    let best = null, bestDistance = Infinity;
+    for (const i of land.tiles) {
+      if (me.explored[i]) continue;
+      const x = i % mapSize + 0.5, y = Math.floor(i / mapSize) + 0.5, d = Math.hypot(x - from.x, y - from.y);
+      if (d < bestDistance) { best = { x, y }; bestDistance = d; }
+    }
+    return best;
   }
 
   // ---- gathering ----
@@ -1177,17 +1369,19 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     // nothing across the sea, nor where enemy soldiers are
     const known = game.knownResources(pid).filter(r => sameLand(r, home) && !dangerNear(r, 7));
     const shares = learnedShares || (vills.length < 12 || ageIndex(me.age) === 0 ? EARLY_SHARE : SHARE);
-    const total = vills.length || 1;
+    const total = vills.length || 1, dry = expeditionState().dry;
     for (const villager of idle) {
-      const kind = force || neediestKind(gatherers, shares, total);
+      const kind = force || neediestKind(gatherers, shares, total, dry);
       putToWork(villager, kind, gatherers, known, vills, home, done);
     }
   }
-  // The resource kind furthest below its share of the villagers (no gold or stone in Death Match).
-  function neediestKind(gatherers, shares, total) {
+  // The resource kind furthest below its share of the villagers (no gold or stone in Death Match), leaving out the kinds
+  // the home island can no longer give (`dry`): a villager sent to one only walked about looking for it.
+  function neediestKind(gatherers, shares, total, dry = {}) {
     let kind = 'wood', bestDeficit = -Infinity;
     for (const k of RESOURCES) {
       if (game.rules && game.rules.id === 'deathmatch' && (k === 'gold' || k === 'stone')) continue;
+      if (dry[k]) continue;
       const deficit = shares[k] * total - gatherers[k];
       if (deficit > bestDeficit) { bestDeficit = deficit; kind = k; }
     }
@@ -1272,14 +1466,23 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const flanking = flankMoves(idle);
     let advanced = false;
     const hunts = new Map(), lost = new Set(); // remembered building id -> the soldiers sent to look for it; ids given up
+    const searches = { groups: new Map(), picked: [] }; // search spot -> the soldiers sent there; the spots picked
+    const searchLand = overSea ? massOf(waveDest()) : null; // over the sea only the wave's island is searched
     for (const soldier of idle) {
       if (soldier.relic !== null || onTower.has(soldier.id) || ferried.has(soldier.id) || flanking.has(soldier.id)) continue;
       if (bot.party && !bot.party.has(soldier.id)) continue; // the home guard
       const target = targetFor(soldier);
       if (target) cmd({ type: 'attack', ids: [soldier.id], targetId: target.id });
       else if (hunt(soldier, hunts, lost)) continue;
-      else if (massOf(soldier) === enemyMass) advanced = sweepOn(soldier, advanced);
-      // else nothing to fight on this land: wait for a transport
+      else if (!overSea || massOf(soldier) === searchLand) {
+        if (!search(soldier, searches) && massOf(soldier) === enemyMass) advanced = sweepOn(soldier, advanced);
+      }
+      // else over the sea, off the wave's island: wait for a transport
+    }
+    for (const [i, ids] of searches.groups) {
+      const x = i % mapSize + 0.5, y = Math.floor(i / mapSize) + 0.5;
+      if (cmd({ type: 'move', ids, x, y })) for (const id of ids) searchedBy.set(id, i);
+      else seenAt[i] = game.time; // no way there: count it as looked at
     }
     for (const id of lost) seenBuildings.delete(id);
     for (const [id, ids] of hunts) {
@@ -1289,6 +1492,65 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
       else seenBuildings.delete(id);
     }
   }
+  // ---- searching (see SEARCH_STEP) ----
+  // The tick each tile was last in sight (-1: never), and per land mass the spots a search may go to: every SEARCH_STEP-th
+  // tile each way that is not deep water.
+  const seenAt = bot.seenAt = new Int32Array(mapSize * mapSize).fill(-1), searchSpots = new Map();
+  for (let y = SEARCH_STEP >> 1; y < mapSize; y += SEARCH_STEP) for (let x = SEARCH_STEP >> 1; x < mapSize; x += SEARCH_STEP) {
+    const i = y * mapSize + x;
+    if (mass[i] < 0) continue;
+    if (!searchSpots.has(mass[i])) searchSpots.set(mass[i], []);
+    searchSpots.get(mass[i]).push(i);
+  }
+  const staleness = i => seenAt[i] < 0 ? game.time + 36000 : game.time - seenAt[i];
+  const searchedBy = new Map(); // soldier id -> the spot it was last sent to search
+  // Sends an idle soldier to search (see SEARCH_STEP): the spot on its land seen longest ago, less 40 ticks a tile of
+  // the way there, and kept apart from the spots already picked this think unless three soldiers share one (they go
+  // together). The enemy's base comes first while it is unseen (it is where a wave is going anyway). A soldier idle again short of its spot, with the spot still unseen, could not get there: that spot counts
+  // as looked at. False when everything on its land was seen lately.
+  function search(soldier, searches) {
+    const last = searchedBy.get(soldier.id);
+    if (last !== undefined && staleness(last) >= SEARCH_FRESH) seenAt[last] = game.time;
+    let best = -1, bestScore = -Infinity;
+    for (const i of searchSpots.get(massOf(soldier)) || []) {
+      const stale = staleness(i);
+      if (stale < SEARCH_FRESH) continue;
+      const x = i % mapSize + 0.5, y = Math.floor(i / mapSize) + 0.5;
+      let score = stale - 40 * Math.hypot(x - soldier.x, y - soldier.y);
+      if (Math.hypot(x - enemyStart.x, y - enemyStart.y) < 10) score += 30000;
+      for (const p of searches.picked) {
+        if (p.i !== i && Math.hypot(p.x - x, p.y - y) < 10) score -= 6000;
+        else if (p.i === i && searches.groups.get(i).length >= 3) score -= 6000;
+      }
+      if (score > bestScore) { bestScore = score; best = i; }
+    }
+    if (best < 0) return false;
+    if (!searches.groups.has(best)) {
+      searches.groups.set(best, []);
+      searches.picked.push({ i: best, x: best % mapSize + 0.5, y: Math.floor(best / mapSize) + 0.5 });
+    }
+    searches.groups.get(best).push(soldier.id);
+    return true;
+  }
+  // Where an over-sea wave sails (see SEARCH_FRESH): the enemy's start while its island may still hold something; else
+  // the nearest island (not ours) with an enemy building we remember, or the one with the spot unseen longest.
+  function waveDest() {
+    const remembered = [...seenBuildings.values()];
+    const oldest = land => Math.max(0, ...(searchSpots.get(land) || []).map(staleness));
+    if (!overSea || remembered.some(b => b.lands.has(enemyMass)) || oldest(enemyMass) >= SEARCH_FRESH) return enemyStart;
+    const there = remembered.filter(b => [...b.lands].some(land => land !== homeLand && land !== enemyMass));
+    if (there.length) {
+      const seen = nearestFirst(there.map(b => ({ x: b.x + b.size / 2, y: b.y + b.size / 2 })), homePoint)[0];
+      return { x: Math.floor(seen.x), y: Math.floor(seen.y) };
+    }
+    let best = null, bestStale = SEARCH_FRESH - 1;
+    for (const [land, spots] of searchSpots) {
+      if (land === homeLand || land === enemyMass) continue;
+      for (const i of spots) if (staleness(i) > bestStale) { bestStale = staleness(i); best = i; }
+    }
+    return best === null ? enemyStart : { x: best % mapSize, y: Math.floor(best / mapSize) };
+  }
+
   // Nothing in sight on a soldier's land: the remembered enemy building nearest it that it can reach. A soldier idle again
   // after being sent to one that is still unseen did not get there: that one is given up (`lost`; the sweep finds it).
   const huntedBy = new Map(); // soldier id -> the remembered building it was last sent to
@@ -1355,6 +1617,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     bot.party = null;
     bot.march = null;
     huntedBy.clear();
+    searchedBy.clear();
     bot.strategy = nextStrategy(bot.strategy);
   }
   const ownArmy = () => ownEntities('units').filter(u => u.cls !== 'civ' && u.type !== 'king' && !u.naval);
@@ -1413,10 +1676,10 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const needWave = rush ? 5 : Math.max(5, sized);
     const needTime = Math.max(settings.grace, rush ? 3600 : roundId === 'deathmatch' ? 9000 : settings.attackAt);
     const ready = game.time >= Math.max(needTime, bot.restUntil) && ageIndex(me.age) >= ageIndex(settings.attackAge)
-      && (!overSea || hasFerry());
+      && (!overSea || hasFerry()) && !game.rules?.peaceful;
     const start = macro
       ? macro.attack && !bot.holdFire && army.length >= 5 && game.time >= Math.max(settings.grace, bot.restUntil)
-        && ageIndex(me.age) >= ageIndex(settings.attackAge) && (!overSea || hasFerry())
+        && ageIndex(me.age) >= ageIndex(settings.attackAge) && (!overSea || hasFerry()) && !game.rules?.peaceful
       : ready && !defending && army.length >= needWave;
     if (!bot.waveActive && start) {
       bot.waveActive = true;
@@ -1450,7 +1713,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   function overSeaWaveOver(out) {
     let sailing = 0;
     for (const unit of game.units.values()) if (unit.owner === pid && unit.aboard && bot.party?.has(unit.id)) sailing++;
-    const ashore = out.some(u => massOf(u) === enemyMass);
+    const ashore = out.some(u => massOf(u) !== homeLand);
     if (ashore && bot.landedAt === null) bot.landedAt = game.time;
     if (3 * (out.length + sailing) < bot.waveSize) return true;
     if (!ashore && !sailing) return game.time - Math.max(bot.waveAt, bot.sailedAt ?? -Infinity) > OVERSEA_LAND;

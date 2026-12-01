@@ -1,4 +1,5 @@
 import { BUILDINGS } from '../data/buildings.js';
+import { AGES } from '../data/ages.js';
 import { setupKingdoms, checkKingdoms } from '../sim/kingdoms.js';
 // Round rules. check(game) returns null or {winner, reason}. Every round has capTicks and a score tiebreak.
 export const WONDER_TICKS = 3600, RELIC_TICKS = 3600;
@@ -155,4 +156,17 @@ export const KINGDOMS = {
   desc: 'Face three civilizations. Slay a king to inherit their empire. Conquer everyone or hold the most territory when time expires.',
   setup: setupKingdoms, check: game => checkKingdoms(game, scoreOf),
 };
-export const roundById = id => id === KINGDOMS.id ? KINGDOMS : ROUNDS.find(round => round.id === id);
+// Age Race: a training round (scripts/train-bot.js), in neither the tournament nor the menus. Both sides climb from the
+// Stone Age and nobody attacks (`peaceful`: the bots send no wave); the first to reach AI Future wins, so one match
+// shows the learned opponent every Age, and every building on the way, in a race against the other side.
+export const RACE = {
+  id: 'race', name: 'Age Race', desc: 'Reach AI Future before the other side. No attacks.', capTicks: 96000, peaceful: true,
+  setup() {},
+  check(game) {
+    const last = AGES[AGES.length - 1], done = game.players.map(player => player.age === last);
+    if (done[0] && done[1]) return tiebreak(game, 'age race');
+    if (done[0] || done[1]) return { winner: done[0] ? 0 : 1, reason: 'age race' };
+    return conquest(game) || capCheck(game);
+  },
+};
+export const roundById = id => id === KINGDOMS.id ? KINGDOMS : id === RACE.id ? RACE : ROUNDS.find(round => round.id === id);

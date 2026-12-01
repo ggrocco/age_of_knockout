@@ -13,7 +13,7 @@ import { loadModel } from '../src/ai/learned/mlp.js';
 import { makeRng } from '../src/sim/rng.js';
 
 // Thinks with one of these intents are always kept: they are rare, and they are the decisions that shape a match.
-const RARE = ['attack', 'retreat', 'castle', 'wonder', 'town_center'];
+const RARE = ['attack', 'retreat', 'castle', 'wonder', 'town_center', 'expedition'];
 let model = null, modelKey = null;
 
 parentPort.on('message', job => {
