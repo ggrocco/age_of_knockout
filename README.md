@@ -84,8 +84,13 @@ its own base is under attack, pulls back home when the fight around it turns cle
 when a big attack hits its base. Across the sea, a wave is the soldiers that set out: only they are ferried over (those
 trained meanwhile wait for the next one), and the wave is over once most of them are lost, once none has got across
 for four minutes, or once those ashore stop making kills; then the next wave comes with another plan. A wave with
-nothing in sight goes back to the buildings of yours it has seen, a Dock included, before it searches the map. Its villagers run home from your soldiers and stay off that work while they are about,
-and any villager you kill is trained again: near the population limit its soldiers leave the room for them.
+nothing in sight goes back to the buildings of yours it has seen, a Dock included, and then searches: its soldiers fan
+out to the places it has not seen for longest, and across the sea, once your island is searched out, it sails on to
+the island where you are left. It keeps searching until the match is won. Its villagers run home from your soldiers
+and stay off that work while they are about, and any villager you kill is trained again: near the population limit its
+soldiers leave the room for them. On an island map, once its own island has no gold or stone left for the next age-up,
+it sends a few villagers by Transport Ship to the islands nobody starts on (the central island is rich in both): they
+put up a Storage Pit, gather there and sail home when it runs dry or your soldiers come.
 
 ![Round 1 bracket: the rules, time limit and map, you against Ramses, the other first-round pairings, and the later rounds still to play](docs/screenshots/bracket.jpg)
 
@@ -427,9 +432,13 @@ scripted bot in `src/ai/bot.js`:
   attack in progress (`src/ai/learned/features.js`).
 - **How it was trained** (`node scripts/train-bot.js`): the scripted bot played hundreds of headless matches of every
   round, map and tier, with its economy and army goals and its speed varied (a quarter of them an hour long, so it also
-  sees the later Ages at war), and every decision it made was recorded next to what it saw. The network learned to copy those decisions (behaviour cloning). Then it played itself, and
-  the scripted bot, while the scripted rules said what they would have done in the positions it got into; those were
-  added and it was trained again, three times (DAgger), so it also learned to recover from its own mistakes.
+  sees the later Ages at war), and every decision it made was recorded next to what it saw. The network learned to
+  copy those decisions (behaviour cloning). Then it played, while the scripted rules said what they would have done in
+  the positions it got into; those were added and it was trained again, four times (DAgger), so it also learned to
+  recover from its own mistakes: in the first two rounds against the scripted bot, in the last two against itself, in
+  every round and in a training-only Age Race (no attacks, the first to reach AI Future wins) that takes it through
+  every Age. The scripted rules always give the answer, so this widens what the network has seen; it does not make it
+  play better than the scripted bot.
 - **How well it learned**: on matches it never trained on, its decisions match the scripted rules' 99.9% of the time
   (99.5% in positions it played into itself). Against the scripted bot of its own tier it won 23 of 40 matches, with
   both sides reaching about the same ages. Its weakest decisions are the rare ones: when to launch a wave, and when to
