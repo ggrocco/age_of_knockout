@@ -84,8 +84,14 @@ its own base is under attack, pulls back home when the fight around it turns cle
 when a big attack hits its base. Across the sea, a wave is the soldiers that set out: only they are ferried over (those
 trained meanwhile wait for the next one), and the wave is over once most of them are lost, once none has got across
 for four minutes, or once those ashore stop making kills; then the next wave comes with another plan. A wave with
-nothing in sight goes back to the buildings of yours it has seen, a Dock included, before it searches the map. Its villagers run home from your soldiers and stay off that work while they are about,
-and any villager you kill is trained again: near the population limit its soldiers leave the room for them.
+nothing in sight goes back to the buildings of yours it has seen, a Dock included, and then searches: its soldiers fan
+out to the places it has not seen for longest, and across the sea, once your island is searched out, it sails on to
+the island where you are left. It keeps searching until the match is won. Its villagers run home from your soldiers
+and stay off that work while they are about, and any villager you kill is trained again: near the population limit its
+soldiers leave the room for them. On an island map, once its own island has no gold or stone left for the next age-up,
+it sends a few villagers by Transport Ship to the islands nobody starts on (the central island is rich in both), with
+up to three soldiers as an escort: they put up a Storage Pit and gather there while the escort fights off your soldiers,
+and sail home when it runs dry or you come in more strength than the escort can hold.
 
 ![Round 1 bracket: the rules, time limit and map, you against Ramses, the other first-round pairings, and the later rounds still to play](docs/screenshots/bracket.jpg)
 
@@ -414,8 +420,8 @@ seeded RNG, so the same match runs headlessly in tests, in `test/bot-sim.js` and
 
 ### The learned opponent
 
-The opponent you play (`src/ai/learned`) is a small neural network (143 inputs, two hidden layers of 96, about 26,000
-weights in the 144 KB `src/ai/learned/model.js`; pure JavaScript, 0.04 ms a decision) trained to play like the
+The opponent you play (`src/ai/learned`) is a small neural network (150 inputs, two hidden layers of 96, about 27,000
+weights in the 149 KB `src/ai/learned/model.js`; pure JavaScript, 0.04 ms a decision) trained to play like the
 scripted bot in `src/ai/bot.js`:
 
 - **What it decides**: every think (every half second to two seconds, by tier) it makes the bot's big decisions:
@@ -427,11 +433,15 @@ scripted bot in `src/ai/bot.js`:
   attack in progress (`src/ai/learned/features.js`).
 - **How it was trained** (`node scripts/train-bot.js`): the scripted bot played hundreds of headless matches of every
   round, map and tier, with its economy and army goals and its speed varied (a quarter of them an hour long, so it also
-  sees the later Ages at war), and every decision it made was recorded next to what it saw. The network learned to copy those decisions (behaviour cloning). Then it played itself, and
-  the scripted bot, while the scripted rules said what they would have done in the positions it got into; those were
-  added and it was trained again, three times (DAgger), so it also learned to recover from its own mistakes.
-- **How well it learned**: on matches it never trained on, its decisions match the scripted rules' 99.9% of the time
-  (99.5% in positions it played into itself). Against the scripted bot of its own tier it won 23 of 40 matches, with
+  sees the later Ages at war), and every decision it made was recorded next to what it saw. The network learned to
+  copy those decisions (behaviour cloning). Then it played, while the scripted rules said what they would have done in
+  the positions it got into; those were added and it was trained again, four times (DAgger), so it also learned to
+  recover from its own mistakes: in the first two rounds against the scripted bot, in the last two against itself, in
+  every round and in a training-only Age Race (no attacks, the first to reach AI Future wins) that takes it through
+  every Age. The scripted rules always give the answer, so this widens what the network has seen; it does not make it
+  play better than the scripted bot.
+- **How well it learned**: on matches it never trained on, its decisions match the scripted rules' 99.7% of the time
+  (also 99.7% in positions it played into itself). Against the scripted bot of its own tier it won 19 of 40 matches, with
   both sides reaching about the same ages. Its weakest decisions are the rare ones: when to launch a wave, and when to
   pull a losing one back.
 - **Difficulty** (`src/ai/learned/pacer.js`): every 10 seconds the opponent compares its strength with yours and

@@ -5,9 +5,9 @@
 import { BUILDINGS } from '../../data/buildings.js';
 import { AGES, AGE_COST, ageIndex, popLimit } from '../../data/ages.js';
 import { ageUpProblem, ageUpNeed, ageBuildings } from '../../sim/commands.js';
-import { STRATEGIES } from '../bot.js';
+import { STRATEGIES, EXPEDITION_KINDS } from '../bot.js';
 
-const ROUNDS = ['conquest', 'deathmatch', 'regicide', 'wonder', 'relics', 'kingdoms'];
+const ROUNDS = ['conquest', 'deathmatch', 'regicide', 'wonder', 'relics', 'kingdoms', 'race'];
 const TIERS = ['relaxed', 'easy', 'medium', 'hard'];
 const PROBLEMS = ['ok', 'resources', 'needs buildings', 'needs town center', 'already researching', 'max age'];
 const CLASSES = ['inf', 'archer', 'cav', 'siege', 'armor'];
@@ -39,6 +39,8 @@ export const FEATURE_NAMES = [
   'wave_active', 'marching', 'raid_party', 'flank', ...PLANS.map(p => 'plan_' + p), 'plan_retreats',
   'wave_age', 'since_kill', 'wave_left', 'foes_near', 'ours_near', 'fight_odds', 'foes_vs_out',
   'kills', 'losses', 'razed', 'relics_mine', 'relics_theirs', 'king_hp',
+  ...EXPEDITION_KINDS.map(k => 'dry_' + k), ...EXPEDITION_KINDS.map(k => 'piles_abroad_' + k), 'land_unexplored',
+  'villagers_abroad', 'expedition_underway',
 ];
 export const FEATURE_COUNT = FEATURE_NAMES.length;
 
@@ -111,6 +113,10 @@ export function features(obs, out = new Float64Array(FEATURE_COUNT)) {
   const relics = game.relics.size || 1, kingId = game.roundState?.kings?.[pid], king = kingId && game.entities.get(kingId);
   push(clip(me.kills / 100, 0, 3), clip(me.losses / 100, 0, 3), clip(me.bdestroyed / 20, 0, 3), mine / relics,
     theirs / relics, king ? king.hp / king.maxHp : 0);
+
+  const trip = sit.trip; // what the home island still gives and what lies across the sea (bot.js expeditionState)
+  push(...EXPEDITION_KINDS.map(k => trip.dry[k] ? 1 : 0), ...EXPEDITION_KINDS.map(k => trip.piles[k] ? 1 : 0),
+    trip.unexplored ? 1 : 0, clip(trip.out / 10, 0, 2), trip.underway ? 1 : 0);
 
   if (values.length !== FEATURE_COUNT) throw new Error(`features: ${values.length} values for ${FEATURE_COUNT} names`);
   for (let i = 0; i < FEATURE_COUNT; i++) out[i] = Number.isFinite(values[i]) ? values[i] : 0;

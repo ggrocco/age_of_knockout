@@ -113,7 +113,8 @@ Regicide, Wonder Race, Capture the Relics), nine eras (Stone to AI Future), on a
   with 0 setting `capTicks: Infinity`; off-screen bracket matches keep finite mode/difficulty caps so resolution
   always terminates. `src/time-limit.js` reads the saved/URL preference and preserves the former checkbox choice.
   Kingdom Conquest (`KINGDOMS`) is registered separately from the five-entry `ROUNDS` tournament array. It requests
-  four players; `src/sim/kingdoms.js` owns inheritance, sheltering and territory. Its result may have `winner: null`
+  four players; `src/sim/kingdoms.js` owns inheritance, sheltering and territory. `RACE` (Age Race: `peaceful`, no
+  bot waves, the first to AI Future wins) is a training-only round, in neither the tournament nor the menus. Its result may have `winner: null`
   for a draw. `createGame` and `generateMap` still default to two players; the four-player map branch is in
   `src/sim/map-four.js`. `node test/kingdom-sim.js 12` exercises four bots on both maps. Captured population may
   exceed the age ceiling; do not delete captured units or treat that overflow as a sim invariant failure.
@@ -131,8 +132,15 @@ Regicide, Wonder Race, Capture the Relics), nine eras (Stone to AI Future), on a
   and no ferry has sailed for `OVERSEA_LAND`, or when those ashore stop getting kills (`OVERSEA_STALL`), and none sets
   out without a Transport Ship. Waves go for enemy buildings they remember (`seenBuildings`) before sweeping the map
   blind, and soldiers can target a Dock from its shore (`landsOf`). With its Town Center lost, a new one's cost is kept
-out of all other spending (`rebuildingTc`) and gatherers are moved to what it lacks; `test/war-climb.test.js` covers
-these. Also
+  out of all other spending (`rebuildingTc`) and gatherers are moved to what it lacks; `test/war-climb.test.js` covers
+  these. With nothing in sight and nothing remembered, a wave searches (`seenAt`, `search`): each soldier goes to the
+  spot on its land not seen for longest, the army fanned out, the enemy base first; over the sea, once the enemy island
+  is searched out, it sails on to the island where the enemy is left (`waveDest`). Expeditions (`EXPEDITION_KINDS`):
+  when the next age-up is short of gold or stone the explored home island can no longer give, a crew of 3-6 villagers
+  sails to a known pile on an island nobody starts on (or an unexplored one), puts up a Storage Pit and gathers there
+  (`workAbroad`), and comes home when it runs dry or enemies stronger than its escort come; up to `ESCORT` idle home
+  soldiers sail with it, guard it (`guardCrews`, out of the waves) and come home with it; home villagers are not sent
+  to a kind the island has run out of. `test/expedition.test.js` covers expeditions and searching. Also
   drives `?autoplay`. It uses every building, unit, upgrade and command: wall screens in front of its towers (never
   sealing its own ground: `keepsGroundOpen`), repair, re-staffing or deleting abandoned foundations, cancelling the
   training queue of a building about to fall (`saveQueues`: under `FALLING_HP` with enemy fighters at hand), a rebuilt Town
@@ -148,7 +156,9 @@ these. Also
   bot's own placement, targeting, ferrying and defence code; with no policy, `think()` is the scripted bot unchanged.
   The net is trained by imitation (`scripts/train-bot.js`, `train.js`): `teacherIntents` in `bot.js` states the
   scripted rules' decision for the think's start state (the labels), `features.js` the inputs, then DAgger rounds
-  label the states the net itself plays into. The scripted size goals (villagers, army, wave; `goals.js`) and work rate
+  label the states the net itself plays into: a curriculum, first against the scripted bot, then net against net, in
+  every round and the Age Race, a quarter of the matches an hour long. The labels always come from the scripted rules.
+  The scripted size goals (villagers, army, wave; `goals.js`) and work rate
   are varied during training, so the same net plays a bigger or smaller empire. `pacer.js`: Easy, Medium and Hard
   opponents keep `statusOf` (stockpile plus everything built, trained, researched and aged into, at cost, from the start)
   at `BANDS` of the human's (80-85%, 90-95%, 100-110%) by setting their own `workRate` and goals every 10 s, and set
