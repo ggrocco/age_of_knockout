@@ -673,7 +673,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     };
   }
 
-  // Enemy buildings we have seen, by id: where they stood, until we see the spot empty (or their side is out). A wave with
+  // Enemy buildings (and Kings) we have seen, by id: where they stood, until we see the spot empty (or their side is out). A wave with
   // nothing in sight goes there before it sweeps the map blind, so a beaten side's last Dock or House is found in a
   // minute, not half an hour.
   const seenBuildings = bot.seenBuildings = new Map();
@@ -681,6 +681,10 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const visible = me.visible;
     for (const e of enemies) {
       if (e.kind === 'building') seenBuildings.set(e.id, { x: e.x, y: e.y, size: e.size, owner: e.owner, lands: landsOf(e) });
+      // A King is the round's target (Regicide, Kingdom Conquest): where it was last seen, kept like a building.
+      else if (e.type === 'king') {
+        seenBuildings.set(e.id, { x: Math.floor(e.x), y: Math.floor(e.y), size: 1, owner: e.owner, lands: new Set([massOf(e)]), key: true });
+      }
     }
     const inSight = new Set(enemies.map(e => e.id));
     for (const [id, seen] of seenBuildings) {
@@ -1560,7 +1564,8 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     for (const [id, seen] of seenBuildings) {
       if (!seen.lands.has(land) || lost.has(id)) continue;
       if (huntedBy.get(soldier.id) === id) { lost.add(id); continue; }
-      const d = Math.hypot(seen.x + seen.size / 2 - soldier.x, seen.y + seen.size / 2 - soldier.y);
+      // The enemy King's last place comes before any building.
+      const d = Math.hypot(seen.x + seen.size / 2 - soldier.x, seen.y + seen.size / 2 - soldier.y) - (seen.key ? 1000 : 0);
       if (d < bestDistance) { best = id; bestDistance = d; }
     }
     if (best === null) return false;

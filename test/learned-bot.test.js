@@ -156,8 +156,10 @@ function paced(tier, standIn, workRate, seed, ticks) {
 }
 
 test('the adaptive opponent keeps its status in its tier\'s band of the human\'s', () => {
+  // Pooled over four seeds: on any one of them a battle lost early (the opponent wiped out, which the pacer cannot undo)
+  // can keep it below its band for the rest of the match.
   for (const [tier, standIn, workRate] of [['easy', 'easy', 0.7], ['medium', 'medium', 1], ['hard', 'medium', 0.8]]) {
-    const ratios = paced(tier, standIn, workRate, 2, 21600), [lo, hi] = BANDS[tier];
+    const ratios = [1, 2, 3, 4].flatMap(seed => paced(tier, standIn, workRate, seed, 21600)), [lo, hi] = BANDS[tier];
     const near = ratios.filter(r => r >= lo - 0.05 && r <= hi + 0.05).length / ratios.length;
     const mean = Math.exp(ratios.reduce((s, r) => s + Math.log(r), 0) / ratios.length);
     assert.ok(ratios.length > 50, `${tier}: ${ratios.length} samples`);
