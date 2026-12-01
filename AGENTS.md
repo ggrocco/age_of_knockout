@@ -21,7 +21,7 @@ node test/bot-sim.js 4 medium,hard rivers learned   # the same with the learned 
 node test/kingdom-sim.js 12                 # four bots, both map types (optional third arg: rivers or islands)
 node test/era-reach.js 12 deathmatch        # measurement, not a test: how far bots climb the eras
 node test/era-reach.js 4 conquest 60 islands   # the same in 60-minute matches (how far they climb at war)
-node scripts/train-bot.js                   # retrain src/ai/learned/model.js from the scripted bot (~16 min, 4 cores)
+node scripts/train-bot.js                   # retrain src/ai/learned/model.js from the scripted bot (~16 min on 4 cores, ~4 of it training)
 node scripts/train-bot.js --threads 2       # the same model on fewer training threads (default: every core)
 node scripts/train-bot.js --quick --out /tmp/m.js   # a two-minute run that checks the training pipeline
 node scripts/pace-check.js 3                # measurement: how well each tier holds its band vs stand-in players
