@@ -139,3 +139,32 @@ test('a beaten side\'s last Dock is hunted down from memory and the match ends',
   assert.ok(sentThere, 'the wave went to where the Dock was seen');
   assert.deepEqual(g.result && { winner: g.result.winner, reason: g.result.reason }, { winner: 0, reason: 'conquest' });
 });
+
+test('a bot that lost its Town Center with everyone on gold moves gatherers to wood and builds a new one', () => {
+  // Bronze Age, rich in gold and stone, no wood: its villagers used to stay on gold for the rest of the match.
+  const g = createGame({ seed: 1, rules: noEnd, capTicks: Infinity }), b = createBot(g, 0, 'hard'), p = g.players[0];
+  const s = g.map.starts[0];
+  p.age = 'bronze';
+  const pit = spotFor(g, 0, 'storage_pit', s.x, s.y);
+  g.addBuilding('storage_pit', 0, pit.x, pit.y, true);
+  for (let k = 0; k < 6; k++) g.spawnUnit('villager', 0, s.x - 3 + (k % 3), s.y + 4 + Math.floor(k / 3));
+  g.remove([...g.buildings.values()].find(x => x.owner === 0 && x.type === 'town_center'));
+  p.res = { food: 1500, wood: 0, gold: 2000, stone: 400 };
+  const villagers = () => [...g.units.values()].filter(u => u.owner === 0 && u.type === 'villager');
+  const golds = [...g.resources.values()].filter(r => r.type === 'gold' && r.amount > 0)
+    .sort((a, c) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(c.x - s.x, c.y - s.y));
+  for (const v of villagers()) g.command(0, { type: 'gather', ids: [v.id], resourceId: golds[0].id });
+  g.recount();
+  let wood = 0;
+  for (let t = 0; t < 600 && !wood; t++) {
+    g.tick();
+    if (g.time % THINK_EVERY.hard === 0) b.think();
+    wood = villagers().filter(u => u.order.type === 'gather' && u.order.kind === 'wood').length;
+  }
+  assert.ok(wood > 0, 'a gatherer went to wood for the new Town Center');
+  for (let t = 0; t < 12000 && ![...g.buildings.values()].some(x => x.owner === 0 && x.type === 'town_center'); t++) {
+    g.tick();
+    if (g.time % THINK_EVERY.hard === 0) b.think();
+  }
+  assert.ok([...g.buildings.values()].some(x => x.owner === 0 && x.type === 'town_center'), 'a new Town Center goes up');
+});

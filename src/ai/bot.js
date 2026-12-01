@@ -245,10 +245,15 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   // In the Wonder round, keep the wonder's cost untouched until it is placed.
   const wonderPlaced = () => ownEntities('buildings').some(b => b.type === 'wonder');
   const wonderReserve = () => (game.rules && game.rules.id === 'wonder' && !wonderPlaced()) ? BUILDINGS.wonder.cost : null;
-  const canPay = cost => {
-    const reserve = wonderReserve();
-    if (!reserve) return canAfford(me, cost);
-    return canAfford(me, Object.fromEntries(RESOURCES.map(kind => [kind, (cost[kind] || 0) + (reserve[kind] || 0)])));
+  // With the Town Center lost (none standing or going up, set each think) and villagers left to build one, keep a new
+  // one's cost untouched too: else every 100 wood went into a Dock sunk as fast as it went up, or a Farm, and the Town
+  // Center (and every later age-up) never came back. keepTc: false for the Town Center itself.
+  let rebuildingTc = false;
+  const canPay = (cost, keepTc = rebuildingTc) => {
+    const reserves = [wonderReserve(), keepTc ? BUILDINGS.town_center.cost : null].filter(Boolean);
+    if (!reserves.length) return canAfford(me, cost);
+    return canAfford(me, Object.fromEntries(RESOURCES.map(kind =>
+      [kind, reserves.reduce((sum, reserve) => sum + (reserve[kind] || 0), cost[kind] || 0)])));
   };
 
   // Issues one command, keeping count of rejections (by type, item and reason) for the tests and for debugging.
@@ -301,7 +306,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const def = BUILDINGS[type];
     if (ageIndex(def.age) > ageIndex(me.age)) return false;
     // The Wonder itself is what the reserve is kept for.
-    if (!(type === 'wonder' ? canAfford(me, def.cost) : canPay(def.cost))) return false;
+    if (!(type === 'wonder' ? canAfford(me, def.cost) : canPay(def.cost, rebuildingTc && type !== 'town_center'))) return false;
     const spot = spotNear(type, around);
     if (!spot) return false;
     const builders = nearestFirst(vills.filter(v => v.order.type !== 'build'), spot).slice(0, builderCount);
@@ -463,6 +468,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const army = units.filter(u => u.cls !== 'civ' && u.type !== 'king' && !u.naval), ships = units.filter(u => u.naval);
     const roundId = game.rules ? game.rules.id : 'conquest';
     if (!anyBase && !vills.length && !army.length) return;
+    rebuildingTc = vills.length > 0 && !buildings.some(b => b.type === 'town_center');
     const home = anyBase ? centerOf(anyBase) : (units[0] || map.starts[pid]);
     const visible = game.visibleEntities(pid);
     const enemies = visible.filter(e => (game.players.length === 2 ? e.owner === enemyPid
@@ -804,8 +810,11 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   // A resource piling up while the next age-up waits on another -> every 10 s move one of its gatherers to the shortfall
   // (gold first, then food, stone, wood), keeping a fifth of the villagers on wood. A pile is 400 over what the age-up
   // takes of it. Without this a bot sits on thousands of food in the late eras while the gold for the age-up never comes.
+  // With the Town Center lost (rebuildingTc) the age-up waits for a new one, so its cost comes first: else villagers
+  // left on gold sat on thousands of it with no wood for the new Town Center, for the rest of the match.
   function rebalanceForAgeUp(vills, home, done) {
-    const nextAge = AGES[ageIndex(me.age) + 1], ageCost = nextAge && !me.ageUp ? AGE_COST[nextAge].cost : null;
+    const nextAge = AGES[ageIndex(me.age) + 1];
+    const ageCost = rebuildingTc ? BUILDINGS.town_center.cost : nextAge && !me.ageUp ? AGE_COST[nextAge].cost : null;
     if (!ageCost || game.time - (bot.shiftedAt ?? -Infinity) < 200) return;
     const gatherersOf = kind => vills.filter(v => v.order.type === 'gather' && v.order.kind === kind);
     const short = SHORTFALL_ORDER.find(kind => me.res[kind] < ageCost[kind]);
