@@ -15,7 +15,8 @@ import { makeRng } from '../sim/rng.js';
 // towers: how many Towers it keeps near its Town Center from the Tool Age on.
 // fleet: warships it keeps from the Bronze Age on (two more once it has seen enemy ships); fishers: Fishing Ships from
 // the Stone Age; transports: Transport Ships it keeps when the enemy (or, in the relics round, a relic) is across the sea.
-// ageFirst: research and the second half of the army only spend what leaves the next age-up affordable.
+// ageFirst: from the Stone Age on, research, the second half of the army and the ships only spend what leaves the next
+// age-up affordable (every tier does this from CLIMB_FIRST on).
 // work: the bot's sim workRate handicap (half-speed economy and production). cap: the match's time limit in ticks.
 // vary: each attack wave follows one of the STRATEGIES below, a different one from the wave before (else always an
 // assault).
@@ -42,6 +43,16 @@ export const STRATEGIES = {
   pincer: { size: 1, first: 'army', flank: true },
 };
 const ECONOMY = new Set(['granary', 'storage_pit', 'farm', 'mine', 'house', 'dock']);
+// From this Age on every tier plays `ageFirst`: at war, soldiers lost and replaced (each costs gold from the Bronze Age
+// on) and ships sunk and rebuilt used to take every coin and plank the next age-up needed, so bots stopped in Bronze or
+// Iron for the rest of the match.
+export const CLIMB_FIRST = 'bronze';
+// Over the sea a wave can't walk home, so it ends where it stands: when two in three of the soldiers that set out are
+// lost, when none of them is across or at sea and no ferry has sailed with them for OVERSEA_LAND ticks (the transports
+// are sunk, or there are none), or when those ashore have killed nothing for OVERSEA_STALL ticks. Without this an island
+// wave never ended: the ferries kept feeding it soldiers trained at home, one boatload at a time, and the next plan was
+// never drawn. No wave sets out over the sea without a Transport Ship.
+const OVERSEA_LAND = 4800, OVERSEA_STALL = 2400;
 // Most of each building a policy may put up (Towers: the tier's count plus one), above anything the scripted rules
 // build, so a wrong decision can't fill the base with copies. Dropsites built by the resources come on top.
 const BUILD_CAP = { barracks: 4, storage_pit: 2, granary: 2, archery_range: 2, stable: 2 };
@@ -195,6 +206,22 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   const homeMass = massOf(map.starts[pid]);
   let enemyMass = massOf(enemyStart), overSea = enemyMass !== homeMass;
   const sameLand = (a, b) => massOf(a) === massOf(b);
+  // The land masses soldiers can reach a building from: the one it stands on, or for a Dock (out on the water) the ones
+  // along its shore. Buildings don't move, so worked out once each.
+  const reachedFrom = new Map();
+  function landsOf(building) {
+    let lands = reachedFrom.get(building.id);
+    if (lands) return lands;
+    lands = new Set();
+    const { x: x0, y: y0, size } = building, naval = !!BUILDINGS[building.type]?.naval;
+    for (let y = y0 - 1; y <= y0 + size; y++) for (let x = x0 - 1; x <= x0 + size; x++) {
+      const inside = x >= x0 && y >= y0 && x < x0 + size && y < y0 + size;
+      if (x < 0 || y < 0 || x >= mapSize || y >= mapSize || (!inside && !naval)) continue;
+      if (mass[y * mapSize + x] >= 0) lands.add(mass[y * mapSize + x]);
+    }
+    reachedFrom.set(building.id, lands);
+    return lands;
+  }
   const sweep = [enemyStart, ...SWEEP_POINTS.map(([x, y]) =>
     nearestReachable(map, reach, { x: Math.round(x * sweepScale), y: Math.round(y * sweepScale) }))];
   const sentTo = new Map(); // unit id -> sweepIdx of the waypoint it was last sent to
@@ -218,10 +245,15 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   // In the Wonder round, keep the wonder's cost untouched until it is placed.
   const wonderPlaced = () => ownEntities('buildings').some(b => b.type === 'wonder');
   const wonderReserve = () => (game.rules && game.rules.id === 'wonder' && !wonderPlaced()) ? BUILDINGS.wonder.cost : null;
-  const canPay = cost => {
-    const reserve = wonderReserve();
-    if (!reserve) return canAfford(me, cost);
-    return canAfford(me, Object.fromEntries(RESOURCES.map(kind => [kind, (cost[kind] || 0) + (reserve[kind] || 0)])));
+  // With the Town Center lost (none standing or going up, set each think) and villagers left to build one, keep a new
+  // one's cost untouched too: else every 100 wood went into a Dock sunk as fast as it went up, or a Farm, and the Town
+  // Center (and every later age-up) never came back. keepTc: false for the Town Center itself.
+  let rebuildingTc = false;
+  const canPay = (cost, keepTc = rebuildingTc) => {
+    const reserves = [wonderReserve(), keepTc ? BUILDINGS.town_center.cost : null].filter(Boolean);
+    if (!reserves.length) return canAfford(me, cost);
+    return canAfford(me, Object.fromEntries(RESOURCES.map(kind =>
+      [kind, reserves.reduce((sum, reserve) => sum + (reserve[kind] || 0), cost[kind] || 0)])));
   };
 
   // Issues one command, keeping count of rejections (by type, item and reason) for the tests and for debugging.
@@ -246,6 +278,8 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const nextAge = AGES[ageIndex(me.age) + 1], ageUpCost = !me.ageUp && nextAge ? AGE_COST[nextAge].cost : {};
     return Object.keys(cost).every(kind => !cost[kind] || me.res[kind] - cost[kind] >= (ageUpCost[kind] || 0));
   };
+  // Whether research, the second half of the army and the ships keep the next age-up's resources (see CLIMB_FIRST).
+  const ageFirst = () => !!settings.ageFirst || ageIndex(me.age) >= ageIndex(CLIMB_FIRST);
 
   // More villagers as the eras go on (the age-ups and buildings cost more): +2 a era from the Iron Age, +12 in AI Future.
   const villagerTarget = () => settings.villagers + 2 * Math.max(0, ageIndex(me.age) - ageIndex('bronze'));
@@ -272,7 +306,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const def = BUILDINGS[type];
     if (ageIndex(def.age) > ageIndex(me.age)) return false;
     // The Wonder itself is what the reserve is kept for.
-    if (!(type === 'wonder' ? canAfford(me, def.cost) : canPay(def.cost))) return false;
+    if (!(type === 'wonder' ? canAfford(me, def.cost) : canPay(def.cost, rebuildingTc && type !== 'town_center'))) return false;
     const spot = spotNear(type, around);
     if (!spot) return false;
     const builders = nearestFirst(vills.filter(v => v.order.type !== 'build'), spot).slice(0, builderCount);
@@ -434,11 +468,13 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const army = units.filter(u => u.cls !== 'civ' && u.type !== 'king' && !u.naval), ships = units.filter(u => u.naval);
     const roundId = game.rules ? game.rules.id : 'conquest';
     if (!anyBase && !vills.length && !army.length) return;
+    rebuildingTc = vills.length > 0 && !buildings.some(b => b.type === 'town_center');
     const home = anyBase ? centerOf(anyBase) : (units[0] || map.starts[pid]);
     const visible = game.visibleEntities(pid);
     const enemies = visible.filter(e => (game.players.length === 2 ? e.owner === enemyPid
       : e.owner != null && e.owner !== pid && !game.players[e.owner].defeated) && (e.kind === 'unit' || e.kind === 'building'));
     dangers = enemies.filter(e => e.kind === 'unit' && e.cls !== 'civ' && !e.naval);
+    rememberBuildings(enemies);
 
     const ctx = { buildings, done, tc, units, vills, army, ships, roundId, home, enemies };
     const macro = bot.macro = policy ? policy.plan(observation(ctx)) : null;
@@ -539,7 +575,8 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const sized = Math.min(Math.round(base * STRATEGIES[bot.strategy].size), Math.max(most, base));
     const needWave = rush ? 5 : Math.max(5, sized);
     const needTime = Math.max(settings.grace, rush ? 3600 : dm ? 9000 : settings.attackAt);
-    const ready = game.time >= Math.max(needTime, bot.restUntil) && ageIndex(me.age) >= ageIndex(settings.attackAge);
+    const ready = game.time >= Math.max(needTime, bot.restUntil) && ageIndex(me.age) >= ageIndex(settings.attackAge)
+      && (!overSea || hasFerry());
     const out = bot.party ? army.filter(u => bot.party.has(u.id)) : army, centre = out.length ? centreOf(out) : home;
     return {
       count, armyCap, roundCap, armyQueued, armyCount: army.length + armyQueued, threats, needWave, needTime, ready,
@@ -600,6 +637,25 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
       counter: dominantEnemyClass(enemies) || 'default',
       shares: dm ? { food: 0.5, wood: 0.5, gold: 0, stone: 0 } : { ...shares },
     };
+  }
+
+  // Enemy buildings we have seen, by id: where they stood, until we see the spot empty (or their side is out). A wave with
+  // nothing in sight goes there before it sweeps the map blind, so a beaten side's last Dock or House is found in a
+  // minute, not half an hour.
+  const seenBuildings = bot.seenBuildings = new Map();
+  function rememberBuildings(enemies) {
+    const visible = me.visible;
+    for (const e of enemies) {
+      if (e.kind === 'building') seenBuildings.set(e.id, { x: e.x, y: e.y, size: e.size, owner: e.owner, lands: landsOf(e) });
+    }
+    const inSight = new Set(enemies.map(e => e.id));
+    for (const [id, seen] of seenBuildings) {
+      const centre = Math.floor(seen.y + seen.size / 2) * mapSize + Math.floor(seen.x + seen.size / 2);
+      if (game.players[seen.owner].defeated || (visible[centre] && !inSight.has(id))) {
+        seenBuildings.delete(id);
+        reachedFrom.delete(id);
+      }
+    }
   }
 
   // ---- staying alive ----
@@ -735,7 +791,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     if (tech.building !== building.type || me.techs.has(techId) || ageIndex(me.age) < ageIndex(tech.age)) return false;
     if (tech.requires && !me.techs.has(tech.requires)) return false;
     if (done.some(b => b.research && b.research.tech === techId)) return false; // another building already on it
-    return canPay(tech.cost) && !(settings.ageFirst && !leavesAgeUp(tech.cost));
+    return canPay(tech.cost) && !(ageFirst() && !leavesAgeUp(tech.cost));
   }
   function buildWonder(buildings, vills, free, home, roundId) {
     if (roundId !== 'wonder') return;
@@ -754,8 +810,11 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   // A resource piling up while the next age-up waits on another -> every 10 s move one of its gatherers to the shortfall
   // (gold first, then food, stone, wood), keeping a fifth of the villagers on wood. A pile is 400 over what the age-up
   // takes of it. Without this a bot sits on thousands of food in the late eras while the gold for the age-up never comes.
+  // With the Town Center lost (rebuildingTc) the age-up waits for a new one, so its cost comes first: else villagers
+  // left on gold sat on thousands of it with no wood for the new Town Center, for the rest of the match.
   function rebalanceForAgeUp(vills, home, done) {
-    const nextAge = AGES[ageIndex(me.age) + 1], ageCost = nextAge && !me.ageUp ? AGE_COST[nextAge].cost : null;
+    const nextAge = AGES[ageIndex(me.age) + 1];
+    const ageCost = rebuildingTc ? BUILDINGS.town_center.cost : nextAge && !me.ageUp ? AGE_COST[nextAge].cost : null;
     if (!ageCost || game.time - (bot.shiftedAt ?? -Infinity) < 200) return;
     const gatherersOf = kind => vills.filter(v => v.order.type === 'gather' && v.order.kind === kind);
     const short = SHORTFALL_ORDER.find(kind => me.res[kind] < ageCost[kind]);
@@ -807,7 +866,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   function shouldTrain(unit, army, done, armyCount, armyCap) {
     const spec = UNITS[unit];
     if (!canPay(spec.cost) || me.pop >= me.popCap) return false;
-    if (settings.ageFirst && armyCount >= armyCap / 2 && !leavesAgeUp(spec.cost)) return false;
+    if (ageFirst() && armyCount >= armyCap / 2 && !leavesAgeUp(spec.cost)) return false;
     // A pair of scouts is plenty, and so are two siege units.
     if (unit === 'scout' && army.filter(a => a.type === 'scout').length + queuedOfType(done, 'scout') >= 2) return false;
     if (spec.cls === 'siege'
@@ -875,17 +934,21 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const relicsAcross = roundId === 'relics' && [...game.relics.values()].some(r => massOf(r) !== homeMass);
     const needFerries = overSea || relicsAcross;
     if (needFerries && transports.length + queuedOfType(done, 'transport_ship') < settings.transports) {
-      trainAtDock(dock, 'transport_ship');
+      trainAtDock(dock, 'transport_ship', transports.length > 0); // the first is never held back: no wave goes without
     }
     ferryWork(transports, army, home, roundId);
     fish(dock, done, fishers);
     trainWarships(dock, done, fleet, transports, enemies, needFerries);
     commandFleet(dock, fleet, enemies);
   }
-  // Trains `unit` at the Dock when its queue has room and we can pay and house it.
-  function trainAtDock(dock, unit) {
+  // Trains `unit` at the Dock when its queue has room and we can pay and house it (with `reserve`, climbing first: out of
+  // what the next age-up leaves, so ships sunk and rebuilt again and again can't eat the wood it and its buildings need).
+  function trainAtDock(dock, unit, reserve = true) {
     if (dock.queue.length >= 2 || falling.has(dock.id) || ageIndex(me.age) < ageIndex(UNITS[unit].age)) return;
-    if (canPay(UNITS[unit].cost) && me.pop < me.popCap) cmd({ type: 'train', buildingId: dock.id, unit });
+    const cost = UNITS[unit].cost;
+    if (canPay(cost) && (!reserve || !ageFirst() || leavesAgeUp(cost)) && me.pop < me.popCap) {
+      cmd({ type: 'train', buildingId: dock.id, unit });
+    }
   }
   // Across the sea the Dock comes first; otherwise it waits for spare villagers and never comes out of the next age-up.
   function buildDock(free) {
@@ -915,18 +978,16 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
       if (shoal) cmd({ type: 'gather', ids: [ship.id], resourceId: shoal.id });
     }
   }
-  // Warships: the newest we can build, up to `fleet` (two more once enemy ships show up), never out of the next age-up,
-  // and only once the ferries we need are out.
+  // Warships: the newest we can build, up to `fleet` (two more once enemy ships show up), never out of the next age-up
+  // (climbing first), and only once the ferries we need are out, unless enemy ships are about: they sink every ferry
+  // that sails without an escort.
   function trainWarships(dock, done, fleet, transports, enemies, needFerries) {
     const enemyShips = enemies.filter(e => e.kind === 'unit' && e.naval), want = settings.fleet + (enemyShips.length ? 2 : 0);
     const newest = SHIPS.find(type => ageIndex(UNITS[type].age) <= ageIndex(me.age));
-    if (!newest || bot.saving || transports.length < (needFerries ? settings.transports : 0)) return;
+    if (!newest || bot.saving || transports.length < (needFerries && !enemyShips.length ? settings.transports : 0)) return;
     if (fleet.length + SHIPS.reduce((sum, type) => sum + queuedOfType(done, type), 0) >= want || dock.queue.length >= 2) return;
     if (falling.has(dock.id)) return;
-    const cost = UNITS[newest].cost;
-    if (canPay(cost) && (!settings.ageFirst || leavesAgeUp(cost)) && me.pop < me.popCap) {
-      cmd({ type: 'train', buildingId: dock.id, unit: newest });
-    }
+    trainAtDock(dock, newest);
   }
   // Idle warships take the nearest target they can reach (enemy ships first), else, while a land wave is on, sail to the
   // enemy's bay (the mirror of our Dock) and back to our Dock in turn.
@@ -1009,8 +1070,14 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
       const squad = nearestFirst(waiting.filter(u => u.cls !== 'siege'), transport).slice(0, Math.min(capacity, 5));
       return { units: squad, dest: loose, relic: loose.id, wave: false };
     }
-    if (bot.waveActive && overSea && waiting.length >= Math.min(4, capacity)) {
-      return { units: nearestFirst(waiting, transport).slice(0, capacity), dest: enemyStart, relic: null, wave: true };
+    if (bot.waveActive && overSea) {
+      // Only the wave's own soldiers sail (bot.party); a boatload at a time, or the last few of them left at home.
+      const goers = bot.party ? waiting.filter(u => bot.party.has(u.id)) : waiting;
+      const left = bot.party
+        ? army.filter(u => bot.party.has(u.id) && !ferried.has(u.id) && sameLand(u, goers[0] || home)).length : Infinity;
+      if (goers.length && goers.length >= Math.min(4, capacity, left)) {
+        return { units: nearestFirst(goers, transport).slice(0, capacity), dest: enemyStart, relic: null, wave: true };
+      }
     }
     return null;
   }
@@ -1045,6 +1112,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     job.ids = aboard.map(u => u.id);
     job.stage = 'sail';
     job.since = game.time;
+    if (job.wave) bot.sailedAt = game.time;
     cmd({ type: 'unload', transportId: transport.id, x: job.dest.x, y: job.dest.y });
     for (const u of coming) cmd({ type: 'move', ids: [u.id], x: u.x, y: u.y });
   }
@@ -1203,14 +1271,40 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const onTower = siegeOnTowers(out, enemies);
     const flanking = flankMoves(idle);
     let advanced = false;
+    const hunts = new Map(), lost = new Set(); // remembered building id -> the soldiers sent to look for it; ids given up
     for (const soldier of idle) {
       if (soldier.relic !== null || onTower.has(soldier.id) || ferried.has(soldier.id) || flanking.has(soldier.id)) continue;
       if (bot.party && !bot.party.has(soldier.id)) continue; // the home guard
       const target = targetFor(soldier);
       if (target) cmd({ type: 'attack', ids: [soldier.id], targetId: target.id });
+      else if (hunt(soldier, hunts, lost)) continue;
       else if (massOf(soldier) === enemyMass) advanced = sweepOn(soldier, advanced);
       // else nothing to fight on this land: wait for a transport
     }
+    for (const id of lost) seenBuildings.delete(id);
+    for (const [id, ids] of hunts) {
+      const seen = seenBuildings.get(id);
+      const spot = seen && nearestOpen(game, seen.x + seen.size / 2, seen.y + seen.size / 2, false);
+      if (spot && cmd({ type: 'move', ids, x: spot.x, y: spot.y })) for (const unitId of ids) huntedBy.set(unitId, id);
+      else seenBuildings.delete(id);
+    }
+  }
+  // Nothing in sight on a soldier's land: the remembered enemy building nearest it that it can reach. A soldier idle again
+  // after being sent to one that is still unseen did not get there: that one is given up (`lost`; the sweep finds it).
+  const huntedBy = new Map(); // soldier id -> the remembered building it was last sent to
+  function hunt(soldier, hunts, lost) {
+    const land = massOf(soldier);
+    let best = null, bestDistance = Infinity;
+    for (const [id, seen] of seenBuildings) {
+      if (!seen.lands.has(land) || lost.has(id)) continue;
+      if (huntedBy.get(soldier.id) === id) { lost.add(id); continue; }
+      const d = Math.hypot(seen.x + seen.size / 2 - soldier.x, seen.y + seen.size / 2 - soldier.y);
+      if (d < bestDistance) { best = id; bestDistance = d; }
+    }
+    if (best === null) return false;
+    if (!hunts.has(best)) hunts.set(best, []);
+    hunts.get(best).push(soldier.id);
+    return true;
   }
   // Relics: send the nearest free soldier to each loose relic (idle or mid-wave), one per relic.
   function sendRelicRunners(army) {
@@ -1260,6 +1354,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     bot.flank = null;
     bot.party = null;
     bot.march = null;
+    huntedBy.clear();
     bot.strategy = nextStrategy(bot.strategy);
   }
   const ownArmy = () => ownEntities('units').filter(u => u.cls !== 'civ' && u.type !== 'king' && !u.naval);
@@ -1317,17 +1412,21 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const sized = Math.min(Math.round(base * STRATEGIES[bot.strategy].size), Math.max(most, base));
     const needWave = rush ? 5 : Math.max(5, sized);
     const needTime = Math.max(settings.grace, rush ? 3600 : roundId === 'deathmatch' ? 9000 : settings.attackAt);
-    const ready = game.time >= Math.max(needTime, bot.restUntil) && ageIndex(me.age) >= ageIndex(settings.attackAge);
+    const ready = game.time >= Math.max(needTime, bot.restUntil) && ageIndex(me.age) >= ageIndex(settings.attackAge)
+      && (!overSea || hasFerry());
     const start = macro
       ? macro.attack && !bot.holdFire && army.length >= 5 && game.time >= Math.max(settings.grace, bot.restUntil)
-        && ageIndex(me.age) >= ageIndex(settings.attackAge)
+        && ageIndex(me.age) >= ageIndex(settings.attackAge) && (!overSea || hasFerry())
       : ready && !defending && army.length >= needWave;
     if (!bot.waveActive && start) {
       bot.waveActive = true;
       bot.waveAt = game.time;
       bot.waveSize = army.length;
+      bot.landedAt = bot.sailedAt = null;
       bot.waves.push(bot.strategy);
-      if (STRATEGIES[bot.strategy].party && !overSea) bot.party = new Set(army.map(u => u.id));
+      // A raid's party, and over the sea every wave: only the soldiers that set out go (the ferries carry only them);
+      // soldiers trained meanwhile stay home for the next wave.
+      if (STRATEGIES[bot.strategy].party || overSea) bot.party = new Set(army.map(u => u.id));
       if (!overSea && !rush) startMarch(home); // a pincer's flank splits off once the march is over
       else if (STRATEGIES[bot.strategy].flank && !overSea) startFlank(army);
     }
@@ -1343,8 +1442,24 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const pullBack = !aboard && !overSea && !rush
       && (macro ? !!macro.retreat : losing || (plan.retreat && (stalled || out.length * 2 < bot.waveSize)));
     if (pullBack) endWave(home, 1200); // a minute to regroup
+    else if (overSea && overSeaWaveOver(out)) endWave(home, 1200, false); // those ashore fight on where they are
     else if (army.length + aboard < 3) endWave(home, 0, false); // a wave at sea is still a wave
     return bot.waveActive;
+  }
+  // An over-sea wave is over (see OVERSEA_LAND): out is the soldiers that set out, not aboard.
+  function overSeaWaveOver(out) {
+    let sailing = 0;
+    for (const unit of game.units.values()) if (unit.owner === pid && unit.aboard && bot.party?.has(unit.id)) sailing++;
+    const ashore = out.some(u => massOf(u) === enemyMass);
+    if (ashore && bot.landedAt === null) bot.landedAt = game.time;
+    if (3 * (out.length + sailing) < bot.waveSize) return true;
+    if (!ashore && !sailing) return game.time - Math.max(bot.waveAt, bot.sailedAt ?? -Infinity) > OVERSEA_LAND;
+    return ashore && game.time - bot.landedAt >= OVERSEA_STALL && game.time - bot.killAt >= OVERSEA_STALL;
+  }
+  // Whether we have a Transport Ship: over the sea no wave sets out without one.
+  function hasFerry() {
+    for (const unit of game.units.values()) if (unit.owner === pid && unit.cargo && !unit.dead) return true;
+    return false;
   }
   // Everyone on the home land walks back home in one group move (relic carriers keep going).
   function retreat(army, home) {
@@ -1398,7 +1513,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     };
   }
   function waveTargetOn(landMass, enemies, roundId, vaults, centre) {
-    const here = enemies.filter(e => massOf(e.kind === 'building' ? centerOf(e) : e) === landMass);
+    const here = enemies.filter(e => e.kind === 'building' ? landsOf(e).has(landMass) : massOf(e) === landMass);
     const key = here.find(e => ((roundId === 'regicide' || roundId === 'kingdoms') && e.type === 'king')
       || (roundId === 'kingdoms' && e.type === 'castle' && e.king) || (roundId === 'wonder' && e.type === 'wonder')
       || vaults.has(e.id));

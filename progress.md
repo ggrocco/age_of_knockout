@@ -322,3 +322,74 @@ a physical iPhone (how 300 ms feels under a real finger, and that Safari's touch
 
 Cancel training (2026-11-30): units can be taken out of a building's training queue. Sim: a `cancel` command (`cancelTraining` in `src/sim/commands.js`) removes one entry of an own building's queue, by `index` (default the last; 0 is the one in training) and optionally checked against `unit`, refunds its full cost and frees its population place. Ruling: the refund is full even for the unit in training, as in AoE1 (so no deviation to record); research and age-ups still cannot be cancelled (possible follow-up). Desktop: the info panel shows the queue as unit orbs (the one in training first, with a progress bar, then its seconds left); clicking one cancels it, and right-click on a unit's tile cancels the last of that unit at that building (Shift: up to five). Touch: tap an orb (36 px). The markup lists the queue newest first and CSS lays it out oldest first, with `data-cancel` counted from the end, so when the unit in training comes out every other orb keeps its node and identity (morph.js matches by place) and a tap in progress is not moved onto a neighbour. Watching or spectating, and on enemy buildings, the queue shows as icons with no buttons. The grouped `queueText` ("Villager ×3") is gone; the strip replaces it. Bot: `saveQueues` cancels the queue of any of its buildings under `FALLING_HP` (25%) with an enemy fighter within 8 tiles of its edge, and trains nothing there (Town Center, production buildings, Dock) while that lasts, for both the scripted and the learned opponent; the learned net's intents and features are unchanged, so no retraining. In 12 hard-vs-medium matches (Conquest and Death Match, seeds 1-6) the bots cancelled 1-4 times per Conquest and 9-43 per Death Match, with no rejected cancel. The known gap "queued units not refunded when producer dies" stands for a building that falls with its queue.
 Checks: npm test 491/491 (new `test/cancel-training.test.js`: refund, pop, index, the unit check, refusals, refilling, and both bots cancelling a falling building's queue and not refilling it until safe; the bot cases fail on the old bot; `ui-tiles.test.js` covers `queueHtml`). npm run lint clean. bot-sim 12: all 60 ended cleanly, max rej 0; `bot-sim 4 medium,hard rivers learned`: all 20 clean, max rej 0. Browser (headless Chromium, SwiftShader, `?round=1&opp=easy&seed=1`): desktop strip with a Barracks queue of Clubman, Slinger, Clubman, Clubman; clicking the Slinger refunded 40 food + 10 stone; right-click on the Clubman tile removed one, Shift + right-click the rest; Town Center queue with its bar moving. Touch at 402x874 and 874x402 with faked insets: five 36 px orbs fit the panel, a tap cancels the tapped orb, and the same DOM node keeps its `data-cancel` after the head finishes. `?watch=1`: icons only, no buttons. phone-shots.js: all four pass and were inspected. No console errors. Not verified: a physical iPhone, Firefox/WebKit (CI smoke covers loading only).
+
+Bots climb at war, island waves end, beaten sides get finished (2026-12-01, owner report: "the bot is not passing the
+iron age, this make the neural network don't scale more, and the game never end because they are using the same
+attack strategy").
+Diagnosis (headless, no time limit): left alone every bot, scripted or learned, climbs to AI Future in 42-56 min, so
+the stall came from war. (1) At war every lost soldier was replaced at once, and from the Bronze Age on every good
+soldier costs gold; on islands sunk Transport and Fishing Ships were rebuilt with the wood the gate buildings needed.
+The next age-up never came: islands hard vs medium net, both sides in Iron at 90 min. (2) Over the sea a wave could
+never end (no pull-back across water; it ended only below 3 soldiers), so the ferries fed it soldiers trained at home
+one boatload at a time for the rest of the match and the plan was never drawn again: one wave lasted 68-77 min. While
+transports kept being sunk, `trainWarships` waited for them forever, so the sea was never contested. (3) Land soldiers
+never targeted a Dock (its centre is on water, on no land mass) and forgot buildings out of sight, while a Dock keeps a
+side in the game: a beaten side's last Dock or a hidden building kept matches going 20-45 min.
+Changes (src/ai/bot.js): from `CLIMB_FIRST` (Bronze) every tier plays `ageFirst` (was easy only): research, the second
+half of the army and Dock units only spend what leaves the next age-up affordable. Warships no longer wait for
+transports while enemy ships are about; the first transport is never held back. Over the sea a wave is the soldiers
+that set out (`bot.party`, the only ones ferried; a boatload, or the last few left); it ends when two in three are lost,
+when none is across or at sea and no ferry has sailed for `OVERSEA_LAND` (4 min), or when those ashore have killed
+nothing for `OVERSEA_STALL` (2 min); those ashore fight on. No wave sets out over the sea without a Transport Ship
+(scripted start, `teacherIntents` and the policy's start alike). `landsOf` lets soldiers target a Dock from its shore;
+`seenBuildings` remembers enemy buildings until the spot is seen empty, and a wave with nothing in sight goes to the
+nearest remembered one it can reach before the blind sweep (one given up when a soldier sent there comes back idle).
+With its Town Center lost (none standing or going up) and villagers left, the bot keeps a new one's cost out of every
+other spending (`rebuildingTc` in `canPay`, beside the Wonder round's reserve) and `rebalanceForAgeUp` moves gatherers
+to what the Town Center lacks instead of the age-up: seen on islands after retraining, one bot sat 40 min on 2,500 gold
+and 5 wood with every villager on gold, another put each 100 wood into a Dock foundation that enemy ships sank at once.
+These two are executor rules (no intent or feature changed), so the net was not retrained again. The pacer's
+hold-fire (no new wave while more than 10 points above the band) now applies only while the human has a finished Town
+Center: on islands the net razed the scripted bot's Town Center, then held fire for the rest of the match while its
+soldiers camped by the trees, so the beaten side could neither rebuild nor be finished.
+Training: a quarter of the matches run 60 minutes (`LONG_MATCH`), since the round caps (25 min) gave the net almost no
+later-Age play at war. Retrained: 453,802 thinks, held-out agreement 99.87% (99.5% on states it played into), vs the
+scripted bot of its tier 40/40 clean, 23 won (was 21).
+Rulings: the reserve starts in Bronze so the Stone and Tool Age rush stays as it was; soldiers below half the army cap
+are always replaced. The over-sea end is a hard rule like the old "fewer than 3", not a learned decision (the `retreat`
+intent stays false over the sea). Survivors of an island wave are not ferried home; they keep fighting and join the next
+wave. The memory is the bot's own sight, never the sim's: a building is forgotten only once its spot is seen empty.
+Results, original -> new: bot-sim 12 (scripted, round caps): Standard Game time caps 4 -> 3 (median 28,525 -> 22,096
+ticks), Death Match 8 -> 5, Capture the Relics ends by conquest 1 -> 5; all 60 clean, max rej 0 both. Paced hard net
+vs a fast peaceful stand-in (relaxed bot at work rate 1.5, rivers, 60 min, seeds 1-4): original: seed 2 net in Iron
+from 35 to 60 min at work rate 2 while the stand-in reached Industrial (ratio 0.85 -> 0.36); seeds 3 and 4 one net wave
+of 35-45 min over a crushed stand-in, seed 4 still running at 60 min; new: seed 1 Medieval with the stand-in at 30-35
+min, seeds 2-4 ended at 19-25 min. `pace-check.js 3`, share within 5 points of the band (vs easy@0.6 / medium@1 /
+hard@1 / hard@1.5): easy 98/61/57/36 -> 98/76/73/40%, medium 96/77/65/31 -> 72/68/82/51%, hard 72/79/69/40 ->
+85/59/73/47%: better in 8 of 12, and for every tier against the strongest stand-in; medium vs the weak stand-in now
+overshoots its band (it beats it). CI's `npm audit` began failing on a new critical advisory in `cross-spawn` (a dev
+dependency of eslint, on main too); `npm audit fix` bumps it 7.0.6 -> 7.1.2 in package-lock.json.
+Islands, scripted hard vs the paced medium net, no time limit, 90 min: original (seeds 1-2): one wave per side lasting
+48-70 min, both sides in Iron (seed 1) or Medieval/Bronze (seed 2) at 90 min; new bot with the old net (seeds 1-4):
+longest wave 4-12 min, 3-13 waves a side, Medieval to Industrial by 60 min; final code with the retrained net
+(seeds 1-4): longest wave 3-10 min, 4-19 waves a side, the net in Medieval or the Age of Sail at 90 min; seed 1, where
+the beaten scripted bot used to sit in Bronze with no Town Center for 70 min, now ends by conquest at 69 min. Equal
+bots on islands mostly still fight past 90 min (see the gaps below).
+Known gaps: equal bots on islands still fight long wars of attrition (each boatload lands at the enemy base, near its
+towers, and the party is not gathered ashore before it attacks). On islands the home island holds what four Ages need
+(the island rule); after that loose gold and stone come back only on other islands, which the bot never ferries
+villagers to, and below 50 stone it cannot build the Mine (50 stone) that would get more, so island bots stop around
+Medieval or the Age of Sail (villagers sent to gold then walk about looking for some). An opponent whose base is wiped
+out still cannot climb back without the wood for a Town Center, and a lone villager is found only by the blind sweep.
+Checks: npm test 497/497 (new `test/war-climb.test.js`: the age-up's gold kept with half the army and spent below it;
+an island wave whose ferries are sunk ends and the next has another plan, and no new wave without a transport; only the
+wave's soldiers are ferried; a remembered lone Dock is hunted down and the match ends; a bot that lost its Town Center
+with everyone on gold moves gatherers to wood and builds a new one; a paced opponent well ahead holds fire while the
+human has a Town Center, not once it is gone; each fails on the code without its change).
+npm run lint clean. bot-sim 12 all 60 clean, max rej 0; `bot-sim 4 medium,hard rivers learned` all 20 clean, max rej 0.
+Browser (headless Chromium, `?round=1&opp=hard&watch=1&map=islands&seed=4&timeLimit=0`, the page's own sim advanced
+45 min from the console): new: both sides in the Age of Sail at 45 min, Blue 4 and Red 5 waves (siege, assault, raid),
+the top bar reads "Neural net Hard · Age of Sail · 100% of Blue"; original (same URL on the old checkout): Blue in Iron
+from minute 20 to 45, each side one raid wave from minute 15/25 still on at 45. No console errors. phone-shots.js: all
+four layouts pass and were inspected (no UI change). Not verified: a human playing a long match against the new net,
+a physical iPhone.

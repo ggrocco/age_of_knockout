@@ -20,7 +20,9 @@ const SOFTEN = 300; // added to both sides' growth in the reported ratio, so the
 // recent average, both within the ranges the policy was trained on.
 const POWER = [0.25, 2.4], WORK = [0.25, 2], GOALS = [0.6, 1.6];
 // Well above its band (usually after beating the human's army) the opponent starts no new attack wave, so it lets the
-// human back into the match instead of pressing the lead: waves already out carry on.
+// human back into the match instead of pressing the lead: waves already out carry on. Not once the human has no Town
+// Center standing: with no villagers to train and no age-up to make there is no way back, and holding off only kept a
+// beaten side in the game for the rest of the match.
 const HOLD_FIRE_ABOVE = 0.1;
 
 const value = cost => cost ? (cost.food || 0) + (cost.wood || 0) + (cost.gold || 0) + (cost.stone || 0) : 0;
@@ -45,6 +47,13 @@ export function statusOf(game, pid) {
   if (player.ageUp) total += value(AGE_COST[AGES[ageIndex(player.age) + 1]]?.cost);
   return total;
 }
+
+const hasTownCenter = (game, pid) => {
+  for (const building of game.buildings.values()) {
+    if (building.owner === pid && building.type === 'town_center' && building.constructed) return true;
+  }
+  return false;
+};
 
 // bot: the opponent (createBot); rival: the human's player id; band: [lo, hi].
 // pacer.ratio: the opponent's growth since the start over the human's (what the band is about).
@@ -77,7 +86,7 @@ export function createPacer(game, bot, rival, band) {
     pacer.power = clamp(pacer.power * clamp(step, [0.8, 1.25]), POWER);
   }
   function apply() {
-    bot.holdFire = pacer.ratio > band[1] + HOLD_FIRE_ABOVE;
+    bot.holdFire = pacer.ratio > band[1] + HOLD_FIRE_ABOVE && hasTownCenter(game, rival);
     me.workRate = clamp(pacer.power, WORK);
     pacer.average += (pacer.power - pacer.average) / 12; // about two minutes
     Object.assign(bot.settings, goalSettings(bot.difficulty, clamp(Math.sqrt(pacer.average), GOALS)));

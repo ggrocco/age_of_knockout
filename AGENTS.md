@@ -20,6 +20,7 @@ node test/bot-sim.js 12 medium,medium islands   # the same on island maps (trans
 node test/bot-sim.js 4 medium,hard rivers learned   # the same with the learned opponent on both sides
 node test/kingdom-sim.js 12                 # four bots, both map types (optional third arg: rivers or islands)
 node test/era-reach.js 12 deathmatch        # measurement, not a test: how far bots climb the eras
+node test/era-reach.js 4 conquest 60 islands   # the same in 60-minute matches (how far they climb at war)
 node scripts/train-bot.js                   # retrain src/ai/learned/model.js from the scripted bot (~25 min, 4 cores)
 node scripts/train-bot.js --quick --out /tmp/m.js   # a two-minute run that checks the training pipeline
 node scripts/pace-check.js 3                # measurement: how well each tier holds its band vs stand-in players
@@ -123,7 +124,15 @@ Regicide, Wonder Race, Capture the Relics), nine eras (Stone to AI Future), on a
   wave first marches (`bot.march`: a rally point by home, then a staging point short of the enemy base), ends early
   when the fight turns against it (`power`), and is recalled by a big attack on home (`defendHome`); villagers flee
   enemy soldiers (`flee`/`hiding`), and soldiers leave pop room for lost villagers. Docks only go on water bodies of
-  `OPEN_WATER` tiles (`bigWater`), never ponds; `test/bot-survival.test.js` covers all of this. Also
+  `OPEN_WATER` tiles (`bigWater`), never ponds; `test/bot-survival.test.js` covers all of this. From the Bronze Age on
+  (`CLIMB_FIRST`) every tier plays `ageFirst` (easy from the start): research, the second half of the army and the ships
+  only spend what leaves the next age-up affordable, so a bot at war still climbs. Over the sea a wave is the soldiers
+  that set out (`bot.party`, the only ones ferried); it ends when two in three are lost, when none is across or at sea
+  and no ferry has sailed for `OVERSEA_LAND`, or when those ashore stop getting kills (`OVERSEA_STALL`), and none sets
+  out without a Transport Ship. Waves go for enemy buildings they remember (`seenBuildings`) before sweeping the map
+  blind, and soldiers can target a Dock from its shore (`landsOf`). With its Town Center lost, a new one's cost is kept
+out of all other spending (`rebuildingTc`) and gatherers are moved to what it lacks; `test/war-climb.test.js` covers
+these. Also
   drives `?autoplay`. It uses every building, unit, upgrade and command: wall screens in front of its towers (never
   sealing its own ground: `keepsGroundOpen`), repair, re-staffing or deleting abandoned foundations, cancelling the
   training queue of a building about to fall (`saveQueues`: under `FALLING_HP` with enemy fighters at hand), a rebuilt Town
@@ -143,7 +152,7 @@ Regicide, Wonder Race, Capture the Relics), nine eras (Stone to AI Future), on a
   are varied during training, so the same net plays a bigger or smaller empire. `pacer.js`: Easy, Medium and Hard
   opponents keep `statusOf` (stockpile plus everything built, trained, researched and aged into, at cost, from the start)
   at `BANDS` of the human's (80-85%, 90-95%, 100-110%) by setting their own `workRate` and goals every 10 s, and set
-  `bot.holdFire` (no new wave) while more than 10 points above it. Relaxed
+  `bot.holdFire` (no new wave) while more than 10 points above it and the human still has a Town Center. Relaxed
   keeps its fixed half speed. `test/learned-bot.test.js` checks the labels against the scripted bot's actual commands,
   the net, clean matches and the band.
 - `src/tournament`: `bracket.js` (bracket, `LEVELS` = each difficulty's five-round opponent ramp) and a headless

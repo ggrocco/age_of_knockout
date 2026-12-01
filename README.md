@@ -64,11 +64,14 @@ Strength is what an empire is worth in resources: its stockpile plus everything 
 aged into (at cost), counted from the start of the match. Losing units and buildings lowers it. The bracket shows each
 opponent's share, and the result card shows the share it ended at. The opponent gets there by working faster or slower
 (gathering, building, training, research and age-ups) and by aiming for a bigger or smaller economy and army, and while
-it is more than 10 points above its band it starts no new attack. Battles still decide matches: an opponent that loses
+it is more than 10 points above its band it starts no new attack (unless you have no Town Center left: then it
+finishes the match). Battles still decide matches: an opponent that loses
 its army and villagers drops below its band, and a player far stronger than the hard bot can still outgrow it.
 Relaxed opponents work at half your speed and wait 30 minutes, and until the Bronze Age, before attacking.
 Easy opponents keep a smaller army than medium and hard ones, but put their economy into reaching the next age and
-quickly replace lost villagers.
+quickly replace lost villagers. From the Bronze Age on every opponent climbs first: once it has half its army, its
+upgrades, the rest of its army and its ships only spend what leaves the next age-up affordable, so a long war doesn't
+keep it in the Bronze or Iron Age.
 Medium and hard opponents change their attack plan from one wave to the next, so no single defence answers them all:
 a **raid** (an early, smaller party that goes for your villagers and the buildings they work from, fights off the
 soldiers that come at it, and pulls back home once it stops getting kills or loses half its men, while the soldiers
@@ -78,7 +81,10 @@ or a straight **assault** on your army. The plan is never the same twice in a ro
 Whatever the plan, a wave forms up first: the army gathers just outside its base, walks out as one group and gathers
 again short of yours before it attacks, so it arrives together instead of one soldier at a time. It never sets out while
 its own base is under attack, pulls back home when the fight around it turns clearly against it, and is called home
-when a big attack hits its base. Its villagers run home from your soldiers and stay off that work while they are about,
+when a big attack hits its base. Across the sea, a wave is the soldiers that set out: only they are ferried over (those
+trained meanwhile wait for the next one), and the wave is over once most of them are lost, once none has got across
+for four minutes, or once those ashore stop making kills; then the next wave comes with another plan. A wave with
+nothing in sight goes back to the buildings of yours it has seen, a Dock included, before it searches the map. Its villagers run home from your soldiers and stay off that work while they are about,
 and any villager you kill is trained again: near the population limit its soldiers leave the room for them.
 
 ![Round 1 bracket: the rules, time limit and map, you against Ramses, the other first-round pairings, and the later rounds still to play](docs/screenshots/bracket.jpg)
@@ -420,14 +426,14 @@ scripted bot in `src/ai/bot.js`:
 - **What it sees**: its economy, buildings, army, age and goals, the enemy units and buildings in sight, and its own
   attack in progress (`src/ai/learned/features.js`).
 - **How it was trained** (`node scripts/train-bot.js`): the scripted bot played hundreds of headless matches of every
-  round, map and tier, with its economy and army goals and its speed varied, and every decision it made was recorded
-  next to what it saw. The network learned to copy those decisions (behaviour cloning). Then it played itself, and
+  round, map and tier, with its economy and army goals and its speed varied (a quarter of them an hour long, so it also
+  sees the later Ages at war), and every decision it made was recorded next to what it saw. The network learned to copy those decisions (behaviour cloning). Then it played itself, and
   the scripted bot, while the scripted rules said what they would have done in the positions it got into; those were
   added and it was trained again, three times (DAgger), so it also learned to recover from its own mistakes.
-- **How well it learned**: on matches it never trained on, its decisions match the scripted rules' 99.8% of the time
-  (99.4% in positions it played into itself). Against the scripted bot of its own tier it won 21 of 40 matches, with
-  both sides reaching the same ages on average; copying alone, before the DAgger rounds, won 12 of those 40. Its
-  weakest decisions are the rare ones: when to launch a wave, and when to pull a losing one back.
+- **How well it learned**: on matches it never trained on, its decisions match the scripted rules' 99.9% of the time
+  (99.5% in positions it played into itself). Against the scripted bot of its own tier it won 23 of 40 matches, with
+  both sides reaching about the same ages. Its weakest decisions are the rare ones: when to launch a wave, and when to
+  pull a losing one back.
 - **Difficulty** (`src/ai/learned/pacer.js`): every 10 seconds the opponent compares its strength with yours and
   works faster or slower, and aims for a bigger or smaller economy and army, to stay in its tier's band.
 
