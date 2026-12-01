@@ -68,7 +68,9 @@ it is more than 10 points above its band it starts no new attack. Battles still 
 its army and villagers drops below its band, and a player far stronger than the hard bot can still outgrow it.
 Relaxed opponents work at half your speed and wait 30 minutes, and until the Bronze Age, before attacking.
 Easy opponents keep a smaller army than medium and hard ones, but put their economy into reaching the next age and
-quickly replace lost villagers.
+quickly replace lost villagers. From the Bronze Age on every opponent climbs first: once it has half its army, its
+upgrades, the rest of its army and its ships only spend what leaves the next age-up affordable, so a long war doesn't
+keep it in the Bronze or Iron Age.
 Medium and hard opponents change their attack plan from one wave to the next, so no single defence answers them all:
 a **raid** (an early, smaller party that goes for your villagers and the buildings they work from, fights off the
 soldiers that come at it, and pulls back home once it stops getting kills or loses half its men, while the soldiers
@@ -78,7 +80,10 @@ or a straight **assault** on your army. The plan is never the same twice in a ro
 Whatever the plan, a wave forms up first: the army gathers just outside its base, walks out as one group and gathers
 again short of yours before it attacks, so it arrives together instead of one soldier at a time. It never sets out while
 its own base is under attack, pulls back home when the fight around it turns clearly against it, and is called home
-when a big attack hits its base. Its villagers run home from your soldiers and stay off that work while they are about,
+when a big attack hits its base. Across the sea, a wave is the soldiers that set out: only they are ferried over (those
+trained meanwhile wait for the next one), and the wave is over once most of them are lost, once none has got across
+for four minutes, or once those ashore stop making kills; then the next wave comes with another plan. A wave with
+nothing in sight goes back to the buildings of yours it has seen, a Dock included, before it searches the map. Its villagers run home from your soldiers and stay off that work while they are about,
 and any villager you kill is trained again: near the population limit its soldiers leave the room for them.
 
 ![Round 1 bracket: the rules, time limit and map, you against Ramses, the other first-round pairings, and the later rounds still to play](docs/screenshots/bracket.jpg)

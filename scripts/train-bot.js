@@ -7,7 +7,9 @@
 //   options: --matches N --valid N --dagger ROUNDS --dagger-matches N --eval N --epochs N --hidden 96,96 --seed N
 //
 // 1. Behaviour cloning: headless bot-vs-bot matches of every round, map type and tier, with the scripted bot's size
-//    goals and work rate varied at random, record every think's features and the scripted rules' intents.
+//    goals and work rate varied at random, record every think's features and the scripted rules' intents. A quarter of
+//    them run to LONG_MATCH minutes instead of the round's 25, so the net also learns the later Ages at war (a human
+//    may set a longer time limit, or none).
 // 2. DAgger: the trained net plays (against itself or the scripted bot) while the scripted rules keep saying what they
 //    would have done; those thinks are added and the net trained on. This teaches it the states its own mistakes lead to.
 // 3. Thresholds are tuned and the net is checked on held-out matches, then it plays the scripted bot of its own tier.
@@ -33,6 +35,7 @@ const OPTS = {
 };
 const ROUNDS = ['conquest', 'deathmatch', 'regicide', 'wonder', 'relics', 'conquest', 'regicide', 'relics', 'kingdoms'];
 const TIERS = ['relaxed', 'easy', 'easy', 'medium', 'medium', 'medium', 'hard', 'hard', 'hard'];
+const LONG_MATCH = 60, LONG_SHARE = 0.25; // minutes; share of the training matches that long
 const log = (...items) => console.log(new Date().toISOString().slice(11, 19), ...items);
 
 function parseArgs(list) {
@@ -60,9 +63,10 @@ function makeJobs(kind, count, seedBase) {
     const both = kind === 'dagger' && rng.next() < 0.5;
     const learned = tiers.map((_, pid) => kind === 'teacher' ? false
       : kind === 'eval' ? pid === i % 2 : both || pid === i % players);
+    const timeLimit = kind !== 'eval' && rng.next() < LONG_SHARE ? LONG_MATCH : undefined;
     jobs.push({
       id: `${kind}-${i}`, round, seed: seedBase + i, mapType: i % 2 ? 'islands' : 'rivers', tiers, goals, workRate,
-      learned, record: kind !== 'eval', recordTeacher: kind === 'teacher', keep: 0.3, teacherShare: 0,
+      timeLimit, learned, record: kind !== 'eval', recordTeacher: kind === 'teacher', keep: 0.3, teacherShare: 0,
     });
   }
   return jobs;

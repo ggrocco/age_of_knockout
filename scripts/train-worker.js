@@ -1,5 +1,6 @@
 // Worker thread for scripts/train-bot.js: plays the matches it is sent headlessly and returns the recorded thinks.
-// A job: { id, round, seed, mapType, tiers, goals (scale per side), workRate (per side, or null), learned (per side:
+// A job: { id, round, seed, mapType, tiers, goals (scale per side), workRate (per side, or null), timeLimit (minutes,
+// or undefined for the round's own cap), learned (per side:
 // the net plays it), teacherShare, record (keep thinks: the net's sides, and with recordTeacher the scripted sides too),
 // keep (share of ordinary thinks recorded), model (stored form) and modelKey }.
 import { parentPort } from 'node:worker_threads';
@@ -39,7 +40,8 @@ function run(job) {
     return createBot(game, pid, tier, { policy, settings });
   };
   const started = Date.now();
-  const match = simulateMatch(job.round, job.seed, job.tiers, { mapType: job.mapType, makeBot, workRate: job.workRate });
+  const match = simulateMatch(job.round, job.seed, job.tiers,
+    { mapType: job.mapType, makeBot, workRate: job.workRate, timeLimit: job.timeLimit });
   const n = data.n;
   return {
     id: job.id, ms: Date.now() - started, n,
