@@ -21,7 +21,8 @@ node test/bot-sim.js 4 medium,hard rivers learned   # the same with the learned 
 node test/kingdom-sim.js 12                 # four bots, both map types (optional third arg: rivers or islands)
 node test/era-reach.js 12 deathmatch        # measurement, not a test: how far bots climb the eras
 node test/era-reach.js 4 conquest 60 islands   # the same in 60-minute matches (how far they climb at war)
-node scripts/train-bot.js                   # retrain src/ai/learned/model.js from the scripted bot (~25 min, 4 cores)
+node scripts/train-bot.js                   # retrain src/ai/learned/model.js from the scripted bot (~16 min, 4 cores)
+node scripts/train-bot.js --threads 2       # the same model on fewer training threads (default: every core)
 node scripts/train-bot.js --quick --out /tmp/m.js   # a two-minute run that checks the training pipeline
 node scripts/pace-check.js 3                # measurement: how well each tier holds its band vs stand-in players
 node test/tools/phone-shots.js              # iPhone screenshots into phone-shots/ (needs npm start; see below)
@@ -157,7 +158,9 @@ Regicide, Wonder Race, Capture the Relics), nine eras (Stone to AI Future), on a
   `BUILD_INTENTS`, the counter-pick and the villager split. `createBot(game, pid, tier, { policy })` asks
   `policy.plan(observation)` at the start of `think()` and carries the decisions out in `learnedThink` with the scripted
   bot's own placement, targeting, ferrying and defence code; with no policy, `think()` is the scripted bot unchanged.
-  The net is trained by imitation (`scripts/train-bot.js`, `train.js`): `teacherIntents` in `bot.js` states the
+  The net is trained by imitation (`scripts/train-bot.js`, `train.js`; on every core through `scripts/train-pool.js`:
+  each batch is cut into 16-row shards whose gradients are added in shard order, so any thread count gives the same
+  net bit for bit, `test/train-pool.test.js`): `teacherIntents` in `bot.js` states the
   scripted rules' decision for the think's start state (the labels), `features.js` the inputs, then DAgger rounds
   label the states the net itself plays into: a curriculum, first against the scripted bot, then net against net, in
   every round and the Age Race, a quarter of the matches an hour long. The labels always come from the scripted rules.

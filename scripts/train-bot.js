@@ -1,6 +1,6 @@
 // Trains the learned bot policy (src/ai/learned/model.js) by imitating the scripted bot (src/ai/bot.js).
 //
-//   node scripts/train-bot.js                 # the full run (about 15-25 minutes on 4 cores)
+//   node scripts/train-bot.js                 # the full run (about 16 minutes on 4 cores, 4 of them training)
 //   node scripts/train-bot.js --quick         # a small run to check the pipeline (a couple of minutes)
 //   node scripts/train-bot.js --out path.js   # write the model somewhere else
 //   node scripts/train-bot.js --evaluate src/ai/learned/model.js   # only play a trained model against the scripted bot
