@@ -438,10 +438,18 @@ The old sweep never found a lone hidden villager in 8 min (test); the search doe
 Pacer band test now pools seeds 1-4: on seed 2 alone the medium opponent loses an early battle and is finished by
 conquest at 17 min (the known gap: the pacer cannot undo losses). Pooled, share within 5 points of the band: easy 99%,
 medium 74%, hard 96% (main: 99/77/75%).
-Known gaps: crews are not escorted, and an enemy can raid them; equal bots on islands still fight long wars; Regicide
+Escort (owner request "add an escort for the expedition crews"): each crew sails with up to `ESCORT` = 3 idle soldiers
+of the home army (never from a wave under way; the crew shrinks to fit one 8-place transport); abroad they stay within
+5 tiles of the crew, attack enemy soldiers within 12 tiles of it (`guardCrews`) and sail home with it; while escorts are
+on it they are out of the waves and the wave ferries. Villagers now leave only when the enemy soldiers near them outgun
+their escort. Executor rules only (no intent or feature), so no retraining. Browser, the same islands watch: Red's crew
+landed with three soldiers (screenshot); Blue's crew went without, every Blue soldier being on a wave or busy when it
+sailed (ruling: a crew does not wait for one). Test: a crew's escort kills a raiding Clubman and the crew stays.
+Known gaps: an escort is taken only from idle soldiers at home, so a crew can sail alone; equal bots on islands still
+fight long wars; Regicide
 finished slightly less often in 24 bot-vs-bot seeds (within noise); the Age Race on islands can reach its 80-min cap
 before AI Future.
-Checks: npm test 500/500 (new `test/expedition.test.js`: a dry island's crew lands on the central island, builds a Pit
+Checks: npm test 501/501 (new `test/expedition.test.js`: a dry island's crew lands on the central island, builds a Pit
 and brings gold home while nobody at home is sent to gold; a wave fans out (3+ places at once) and finds a hidden
 villager; a wave sails on to the island where a beaten enemy is left and wins; all fail on the old bot). npm run lint
 clean. bot-sim 12 and `bot-sim 4 medium,hard rivers learned`: all clean, max rej 0. Browser (headless Chromium,

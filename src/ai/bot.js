@@ -62,6 +62,10 @@ const OVERSEA_LAND = 4800, OVERSEA_STALL = 2400;
 // smaller than NEUTRAL_LAND tiles are not worth the trip, and a bot with fewer than EXPEDITION_MIN villagers stays home.
 export const EXPEDITION_KINDS = ['gold', 'stone'];
 const EXPEDITION_MARGIN = 300, EXPEDITION_REST = 2400, EXPEDITION_MIN = 10;
+// Each crew sails with up to ESCORT soldiers from the home army (never from a wave on its way): abroad they stay by the
+// crew and take on enemy soldiers that come within ESCORT_RANGE of it, and sail home with it. Villagers only leave
+// because of enemy soldiers stronger than their escort.
+const ESCORT = 3, ESCORT_RANGE = 12;
 const NEUTRAL_LAND = 60, DRY_EXPLORED = 0.9;
 // Searching. A wave with nothing in sight and no remembered building to go to searches: each idle soldier goes to the
 // spot on its land (every SEARCH_STEP-th tile each way) we have not seen for longest, a little out of its way at most,
@@ -1093,7 +1097,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   // (during a wave) the soldiers waiting at home to the enemy. Null when there is nothing to do.
   function planFerryJob(transport, army, home, roundId) {
     const capacity = UNITS.transport_ship.carries;
-    const free = army.filter(u => !ferried.has(u.id) && u.order.type === 'idle');
+    const free = army.filter(u => !ferried.has(u.id) && !escorts.has(u.id) && u.order.type === 'idle');
     const carriers = free.filter(u => u.relic !== null && massOf(u) !== homeMass);
     const loose = roundId === 'relics' && looseRelicAcross(army);
     let waiting = free.filter(u => u.relic === null && massOf(u) === homeMass);
@@ -1105,8 +1109,9 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
       waiting = pickup ? stranded.filter(u => sameLand(u, pickup)) : [];
     }
     if (carriers.length) return { units: carriers.slice(0, capacity), dest: home, relic: null, wave: false };
-    // Villagers abroad with nothing left to do there, or in danger, come home; then a new crew may set out.
-    const homeward = ownEntities('units').filter(u => u.type === 'villager' && homebound.has(u.id) && !ferried.has(u.id)
+    // Villagers abroad with nothing left to do there, or in danger, come home with their escort; then a new crew may set
+    // out.
+    const homeward = ownEntities('units').filter(u => !u.naval && homebound.has(u.id) && !ferried.has(u.id)
       && massOf(u) >= 0 && massOf(u) !== homeLand);
     if (homeward.length) {
       const first = nearestFirst(homeward, transport)[0];
@@ -1269,29 +1274,62 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     const plan = expeditionTarget(false);
     if (!plan || !canAfford(me, BUILDINGS.storage_pit.cost)) return null;
     const vills = ownEntities('units').filter(u => u.type === 'villager');
-    const size = Math.min(6, Math.max(3, Math.round(vills.length / 6)));
+    const guards = nearestFirst(ownArmy().filter(u => massOf(u) === homeLand && !ferried.has(u.id) && !escorts.has(u.id)
+      && u.relic === null && u.cls !== 'siege' && u.order.type === 'idle' && !(bot.waveActive && (!bot.party || bot.party.has(u.id)))),
+    transport).slice(0, ESCORT);
+    const size = Math.min(6, UNITS.transport_ship.carries - guards.length, Math.max(3, Math.round(vills.length / 6)));
     const crew = nearestFirst(vills.filter(v => massOf(v) === homeLand && !ferried.has(v.id) && !hiding(v)
       && (v.order.type === 'gather' || v.order.type === 'idle' || v.order.type === 'move')), transport).slice(0, size);
     if (crew.length < 3) return null;
+    for (const guard of guards) escorts.add(guard.id);
     bot.expeditionAt = game.time;
     bot.expeditionKind = plan.kind;
     bot.expeditions = (bot.expeditions || 0) + 1;
-    return { units: crew, dest: plan.target, relic: null, wave: false, expedition: true };
+    return { units: [...crew, ...guards], dest: plan.target, relic: null, wave: false, expedition: true };
+  }
+  // The soldiers escorting a crew (see ESCORT): out of the waves while they are on it.
+  const escorts = bot.escorts = new Set();
+  // Abroad, each escort soldier goes for the nearest enemy soldier within ESCORT_RANGE of the crew on its island, else
+  // stays within a few tiles of the crew; with no crew left there it is homebound, and once home it is back in the army.
+  function guardCrews(abroad) {
+    for (const id of escorts) {
+      const soldier = game.entities.get(id);
+      if (!soldier || soldier.dead) { escorts.delete(id); homebound.delete(id); continue; }
+      if (soldier.aboard || ferried.has(id)) continue;
+      const land = massOf(soldier);
+      if (land === homeLand) { escorts.delete(id); homebound.delete(id); continue; }
+      const crew = abroad.filter(v => massOf(v) === land && !homebound.has(v.id));
+      if (!crew.length) { homebound.add(id); continue; }
+      const centre = centreOf(crew);
+      const threat = nearestFirst(dangers.filter(e => massOf(e) === land && dist(e, centre) < ESCORT_RANGE), soldier)[0];
+      if (threat) {
+        if (soldier.order.type !== 'attack' || soldier.order.target !== threat.id) {
+          cmd({ type: 'attack', ids: [id], targetId: threat.id });
+        }
+      } else if (soldier.order.type === 'idle' && dist(soldier, centre) > 5) cmd({ type: 'move', ids: [id], x: centre.x, y: centre.y });
+    }
+  }
+  // Whether the escort on a villager's island outguns the enemy soldiers near it (then it keeps working).
+  function guarded(villager) {
+    const land = massOf(villager), near = dangers.filter(e => massOf(e) === land && dist(e, villager) < ESCORT_RANGE);
+    const guards = [...escorts].map(id => game.entities.get(id)).filter(u => u && !u.dead && !u.aboard && massOf(u) === land);
+    return guards.length > 0 && power(guards) >= power(near);
   }
   // Villagers on another island (an expedition's crew, or inherited in Kingdom Conquest): idle ones gather the island's
   // gold, stone or wood (the expedition's kind first), putting up a Storage Pit by it first; with nothing known there they
-  // look round the island's unexplored ground; with nothing left at all, or enemy soldiers at hand, they are homebound
-  // and a ferry takes them home (planFerryJob).
+  // look round the island's unexplored ground; with nothing left at all, or enemy soldiers at hand that outgun their
+  // escort, they are homebound and a ferry takes them home (planFerryJob), with their escort.
   function workAbroad(abroad, done) {
     for (const id of homebound) {
-      const villager = game.entities.get(id);
-      if (!villager || villager.dead || (!villager.aboard && massOf(villager) === homeLand)) homebound.delete(id);
+      const unit = game.entities.get(id);
+      if (!unit || unit.dead || (!unit.aboard && massOf(unit) === homeLand)) homebound.delete(id);
     }
+    for (const villager of abroad) if (dangerNear(villager, 6) && !guarded(villager)) homebound.add(villager.id);
+    guardCrews(abroad);
     if (!abroad.length) return;
     const known = game.knownResources(pid).filter(r => r.type !== 'fish' && r.amount > 0 && !dangerNear(r, 7));
     const kinds = [...new Set([bot.expeditionKind, 'gold', 'stone', 'wood'].filter(Boolean))];
     for (const villager of abroad) {
-      if (dangerNear(villager, 6)) homebound.add(villager.id);
       if (homebound.has(villager.id) || ferried.has(villager.id) || villager.order.type !== 'idle') continue;
       const here = known.filter(r => sameLand(r, villager));
       let kind = null, target = null;
@@ -1456,6 +1494,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
 
   // ---- military orders ----
   function orderArmy(army, enemies, home, roundId, buildings, vills, macro = null) {
+    army = army.filter(u => !escorts.has(u.id)); // an expedition's escort answers to guardCrews
     if (!army.length) return;
     let idle = army.filter(u => u.order.type === 'idle'); // taken before the relic runners get their orders
     if (roundId === 'relics') sendRelicRunners(army);

@@ -142,3 +142,20 @@ test('over the sea, once the enemy island is searched out, the wave sails on to 
   for (let t = 0; t < 20 * 60 * 6 && !g.result; t++) step();
   assert.deepEqual(g.result && { winner: g.result.winner, reason: g.result.reason }, { winner: 0, reason: 'conquest' });
 });
+
+test('a crew sails with an escort that fights off an enemy soldier, and the crew keeps working', () => {
+  const { g, home, on } = dryIsland(), s = g.map.starts[0];
+  for (let k = 0; k < 4; k++) g.spawnUnit('swordsman', 0, s.x + 6 + k, s.y - 4);
+  const b = createBot(g, 0, 'hard');
+  const mine = type => [...g.units.values()].filter(u => u.owner === 0 && u.type === type && !u.aboard);
+  const step = () => { g.tick(); if (g.time % THINK_EVERY.hard === 0) b.think(); };
+  for (let t = 0; t < 20 * 240 && !mine('villager').some(u => !on(u, home) && u.order.type === 'gather'); t++) step();
+  const guards = mine('swordsman').filter(u => !on(u, home));
+  assert.ok(guards.length >= 1 && guards.every(u => b.escorts.has(u.id)), `an escort landed with the crew: ${guards.length}`);
+  const crew = mine('villager').filter(u => !on(u, home)), centre = { x: crew[0].x, y: crew[0].y };
+  const raider = g.spawnUnit('clubman', 1, centre.x + 4, centre.y + 4);
+  for (let t = 0; t < 20 * 40 && !raider.dead; t++) step();
+  assert.ok(raider.dead, 'the escort killed the raider');
+  assert.ok(mine('villager').filter(u => !on(u, home)).length >= crew.length - 1, 'the crew stayed');
+  assert.ok(mine('swordsman').filter(u => !on(u, home)).length >= 1, 'and so did its escort');
+});

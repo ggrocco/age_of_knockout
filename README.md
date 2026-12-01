@@ -89,8 +89,9 @@ out to the places it has not seen for longest, and across the sea, once your isl
 the island where you are left. It keeps searching until the match is won. Its villagers run home from your soldiers
 and stay off that work while they are about, and any villager you kill is trained again: near the population limit its
 soldiers leave the room for them. On an island map, once its own island has no gold or stone left for the next age-up,
-it sends a few villagers by Transport Ship to the islands nobody starts on (the central island is rich in both): they
-put up a Storage Pit, gather there and sail home when it runs dry or your soldiers come.
+it sends a few villagers by Transport Ship to the islands nobody starts on (the central island is rich in both), with
+up to three soldiers as an escort: they put up a Storage Pit and gather there while the escort fights off your soldiers,
+and sail home when it runs dry or you come in more strength than the escort can hold.
 
 ![Round 1 bracket: the rules, time limit and map, you against Ramses, the other first-round pairings, and the later rounds still to play](docs/screenshots/bracket.jpg)
 

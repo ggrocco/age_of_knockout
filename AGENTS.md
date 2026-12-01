@@ -138,8 +138,9 @@ Regicide, Wonder Race, Capture the Relics), nine eras (Stone to AI Future), on a
   is searched out, it sails on to the island where the enemy is left (`waveDest`). Expeditions (`EXPEDITION_KINDS`):
   when the next age-up is short of gold or stone the explored home island can no longer give, a crew of 3-6 villagers
   sails to a known pile on an island nobody starts on (or an unexplored one), puts up a Storage Pit and gathers there
-  (`workAbroad`), and comes home when it runs dry or enemies come; home villagers are not sent to a kind the island
-  has run out of. `test/expedition.test.js` covers expeditions and searching. Also
+  (`workAbroad`), and comes home when it runs dry or enemies stronger than its escort come; up to `ESCORT` idle home
+  soldiers sail with it, guard it (`guardCrews`, out of the waves) and come home with it; home villagers are not sent
+  to a kind the island has run out of. `test/expedition.test.js` covers expeditions and searching. Also
   drives `?autoplay`. It uses every building, unit, upgrade and command: wall screens in front of its towers (never
   sealing its own ground: `keepsGroundOpen`), repair, re-staffing or deleting abandoned foundations, cancelling the
   training queue of a building about to fall (`saveQueues`: under `FALLING_HP` with enemy fighters at hand), a rebuilt Town
