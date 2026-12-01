@@ -56,9 +56,9 @@ empire's strength at a share of yours, and speeds up or slows down every 10 seco
 
 | Opponent | Its strength, as a share of yours |
 | --- | --- |
-| easy | 80-85% |
-| medium | 90-95% |
-| hard | 100-110% |
+| easy | 75-85% |
+| medium | 90-105% |
+| hard | 105-130% |
 
 Strength is what an empire is worth in resources: its stockpile plus everything it has built, trained, researched and
 aged into (at cost), counted from the start of the match. Losing units and buildings lowers it. The bracket shows each
@@ -508,7 +508,7 @@ Static model and contact-shadow transforms stay on the GPU until they change. Bu
 | `?challenge=river-regicide` | Start the featured 15-minute Regicide challenge on a fixed Rivers map against an Easy opponent |
 | `?mode=kingdoms` | Start standalone four-team Kingdom Conquest; `opp` sets all three opponents |
 | `?round=1..5` | Start that round as a quick match, skipping the menus |
-| `&opp=relaxed\|easy\|medium\|hard` | Opponent for `?round=` (default `medium`); easy, medium and hard keep 80-85%, 90-95% and 100-110% of your strength |
+| `&opp=relaxed\|easy\|medium\|hard` | Opponent for `?round=` (default `medium`); easy, medium and hard keep 75-85%, 90-105% and 105-130% of your strength |
 | `&seed=N` | Replay a map; without it every match gets a fresh map and start position |
 | `?map=rivers\|islands` | Map type, overriding the saved menu pick (default Rivers) |
 | `&speed=N` | Game speed multiplier |
