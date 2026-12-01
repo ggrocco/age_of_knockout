@@ -367,12 +367,14 @@ of 35-45 min over a crushed stand-in, seed 4 still running at 60 min; new: seed 
 min, seeds 2-4 ended at 19-25 min. `pace-check.js 3`, share within 5 points of the band (vs easy@0.6 / medium@1 /
 hard@1 / hard@1.5): easy 98/61/57/36 -> 98/76/73/40%, medium 96/77/65/31 -> 72/68/82/51%, hard 72/79/69/40 ->
 85/59/73/47%: better in 8 of 12, and for every tier against the strongest stand-in; medium vs the weak stand-in now
-overshoots its band (it beats it).
+overshoots its band (it beats it). CI's `npm audit` began failing on a new critical advisory in `cross-spawn` (a dev
+dependency of eslint, on main too); `npm audit fix` bumps it 7.0.6 -> 7.1.2 in package-lock.json.
 Islands, scripted hard vs the paced medium net, no time limit, 90 min: original (seeds 1-2): one wave per side lasting
 48-70 min, both sides in Iron (seed 1) or Medieval/Bronze (seed 2) at 90 min; new bot with the old net (seeds 1-4):
-longest wave 4-12 min, 3-13 waves a side, Medieval to Industrial by 60 min; new bot and retrained net (seeds 1-4):
-longest wave 2-9 min, the net in Medieval or the Age of Sail at 90 min. Equal bots on islands mostly still fight past
-90 min (see the gaps below).
+longest wave 4-12 min, 3-13 waves a side, Medieval to Industrial by 60 min; final code with the retrained net
+(seeds 1-4): longest wave 3-10 min, 4-19 waves a side, the net in Medieval or the Age of Sail at 90 min; seed 1, where
+the beaten scripted bot used to sit in Bronze with no Town Center for 70 min, now ends by conquest at 69 min. Equal
+bots on islands mostly still fight past 90 min (see the gaps below).
 Known gaps: equal bots on islands still fight long wars of attrition (each boatload lands at the enemy base, near its
 towers, and the party is not gathered ashore before it attacks). On islands the home island holds what four Ages need
 (the island rule); after that loose gold and stone come back only on other islands, which the bot never ferries
