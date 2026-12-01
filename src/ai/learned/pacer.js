@@ -10,7 +10,7 @@ import { AGES, AGE_COST, ageIndex } from '../../data/ages.js';
 import { goalSettings } from './goals.js';
 
 // The opponent's status as a share of the human's, per tier: [lowest, highest].
-export const BANDS = { easy: [0.80, 0.85], medium: [0.90, 0.95], hard: [1.00, 1.10] };
+export const BANDS = { easy: [0.75, 0.85], medium: [0.90, 1.05], hard: [1.05, 1.30] };
 export const PACE_EVERY = 200; // ticks between adjustments (10 s)
 const WARM_UP = 1200; // the first minute is left alone: there is little to measure yet
 const WINDOW = 9; // adjustments the growth rates are measured over (90 s)
