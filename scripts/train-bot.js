@@ -4,7 +4,8 @@
 //   node scripts/train-bot.js --quick         # a small run to check the pipeline (a couple of minutes)
 //   node scripts/train-bot.js --out path.js   # write the model somewhere else
 //   node scripts/train-bot.js --evaluate src/ai/learned/model.js   # only play a trained model against the scripted bot
-//   options: --matches N --valid N --dagger ROUNDS --dagger-matches N --eval N --epochs N --hidden 96,96 --seed N
+//   options: --matches N --valid N --dagger ROUNDS --dagger-matches N --eval N --epochs N --hidden 96,96
+//            --seed N (default 2, the run of the shipped model)
 //            --threads N (training threads, default every core; any count gives the same model)
 //
 // 1. Behaviour cloning: headless bot-vs-bot matches of every round, map type and tier, with the scripted bot's size
@@ -37,7 +38,7 @@ const OPTS = {
   matches: +(args.matches ?? (QUICK ? 24 : 200)), valid: +(args.valid ?? (QUICK ? 6 : 30)),
   dagger: +(args.dagger ?? (QUICK ? 2 : 4)), daggerMatches: +(args['dagger-matches'] ?? (QUICK ? 12 : 90)),
   evalMatches: +(args.eval ?? (QUICK ? 6 : 40)), epochs: +(args.epochs ?? (QUICK ? 4 : 14)),
-  hidden: String(args.hidden ?? '96,96').split(',').map(Number), seed: +(args.seed ?? 1),
+  hidden: String(args.hidden ?? '96,96').split(',').map(Number), seed: +(args.seed ?? 2),
   threads: Math.max(1, +(args.threads ?? availableParallelism())),
   out: args.out ?? fileURLToPath(new URL('../src/ai/learned/model.js', import.meta.url)),
 };

@@ -209,7 +209,8 @@ test('a tower never takes the stone the next age-up needs', () => {
   assert.ok(towersOf(spare.g, 0).length >= 1, '320 stone: a tower leaves the 200 the age-up needs');
 });
 
-test('in an active wave, siege with no attack order of its own goes for the nearest enemy tower it can see', () => {
+// The siege scene: player 0's cannons beside two enemy towers in sight and one in the fog, far from player 0's home.
+function siegeScene() {
   const g = createGame({ seed: 1, rules: roundById('conquest') }), n = g.map.size, b = createBot(g, 0, 'hard');
   const { x0, y0 } = emptyBlock(g, 24, 24), X = x => x - 20 + x0, Y = y => y - 20 + y0;
   const inBox = clearBox(g, x0, y0, 24, 24);
@@ -225,13 +226,22 @@ test('in an active wave, siege with no attack order of its own goes for the near
   const onTower = cannon(23.5, 23.5, { type: 'attack', target: south.id, fails: 0 }); // on a tower, though not the nearest
   const ordered = cannon(24.5, 27.5, { type: 'attack', target: enemy.id, fails: 0 }); // a commanded attack
   const breaching = cannon(25.5, 20.5, { type: 'attack', target: wall.id, fails: 0, resume: { type: 'move', x: X(40.5), y: Y(20.5), slack: 0 } });
-  const kept = [onTower, ordered, breaching].map(u => [u, u.order]);
   g.recount(); updateVision(g);
   const seen = t => g.players[0].visible[Math.floor(centerOf(t).y) * n + Math.floor(centerOf(t).x)] === 1;
   assert.ok(seen(north) && seen(south), 'control: two towers in sight'); assert.ok(!seen(fogged), 'control: one in the fog');
   assert.ok(distPoint(far.x, far.y, fogged) < distPoint(far.x, far.y, south), 'control: and it is the nearer one');
-  b.think();
-  assert.equal(idleN.order.type, 'idle', 'no wave yet: siege is left alone');
+  return { g, b, north, south, idleN, idleS, auto, moving, far, onTower, ordered, breaching };
+}
+
+test('in an active wave, siege with no attack order of its own goes for the nearest enemy tower it can see', () => {
+  // Out of a wave no cannon is sent at a tower (those far from home walk back: LEASH in bot.js).
+  const calm = siegeScene();
+  calm.b.think();
+  const towers = new Set([calm.north.id, calm.south.id]);
+  assert.ok(![calm.idleN, calm.idleS, calm.far].some(u => u.order.type === 'attack' && towers.has(u.order.target)),
+    'no wave yet: no cannon goes for a tower');
+  const { g, b, north, south, idleN, idleS, auto, moving, far, onTower, ordered, breaching } = siegeScene();
+  const kept = [onTower, ordered, breaching].map(u => [u, u.order]);
   b.waveActive = true; b.think();
   const on = u => u.order.type === 'attack' && !u.order.auto ? g.entities.get(u.order.target) : null;
   assert.equal(on(idleN), north); assert.equal(on(idleS), south, 'each idle cannon takes the tower nearest it');

@@ -81,7 +81,8 @@ or a straight **assault** on your army. The plan is never the same twice in a ro
 Whatever the plan, a wave forms up first: the army gathers just outside its base, walks out as one group and gathers
 again short of yours before it attacks, so it arrives together instead of one soldier at a time. It never sets out while
 its own base is under attack, pulls back home when the fight around it turns clearly against it, and is called home
-when a big attack hits its base. Across the sea, a wave is the soldiers that set out: only they are ferried over (those
+when a big attack hits its base. Its defenders chase your raiders only while they threaten its base or villagers: once
+they run home, the defenders turn back instead of following them into your base. Across the sea, a wave is the soldiers that set out: only they are ferried over (those
 trained meanwhile wait for the next one), and the wave is over once most of them are lost, once none has got across
 for four minutes, or once those ashore stop making kills; then the next wave comes with another plan. A wave too big to
 cross in one trip lands on a beach out of your Towers' reach and gathers there until it is all across (90 seconds at
@@ -422,7 +423,7 @@ seeded RNG, so the same match runs headlessly in tests, in `test/bot-sim.js` and
 
 ### The learned opponent
 
-The opponent you play (`src/ai/learned`) is a small neural network (151 inputs, two hidden layers of 96, about 27,000
+The opponent you play (`src/ai/learned`) is a small neural network (157 inputs, two hidden layers of 96, about 27,000
 weights in the 149 KB `src/ai/learned/model.js`; pure JavaScript, 0.04 ms a decision) trained to play like the
 scripted bot in `src/ai/bot.js`:
 
@@ -432,7 +433,8 @@ scripted bot in `src/ai/bot.js`:
   how to split villagers between food, wood, gold and stone, when to launch an attack wave and when to pull back. Where
   to put a building, which unit attacks what, ferrying and running from danger stay the scripted bot's code.
 - **What it sees**: its economy, buildings, army, age and goals, the enemy units and buildings in sight, and its own
-  attack in progress (`src/ai/learned/features.js`).
+  attack in progress, with the attack and retreat rules' own yes/no parts (the wave is ready, the army is big enough,
+  home is under attack, the wave is losing, has stalled or has lost half its soldiers) (`src/ai/learned/features.js`).
 - **How it was trained** (`node scripts/train-bot.js`): the scripted bot played hundreds of headless matches of every
   round, map and tier, with its economy and army goals and its speed varied (a quarter of them an hour long, so it also
   sees the later Ages at war), and every decision it made was recorded next to what it saw. The network learned to
@@ -444,10 +446,13 @@ scripted bot in `src/ai/bot.js`:
   play better than the scripted bot. A full run takes about 16 minutes on 4 cores: about 12 minutes of matches (one per
   core at a time) and 4 of training, which uses every core too. The same options give the same model on any number of
   cores.
-- **How well it learned**: on matches it never trained on, its decisions match the scripted rules' 99.65% of the time
-  (99.69% in positions it played into itself). Against the scripted bot of its own tier it won 20 of 40 matches, with
-  both sides reaching about the same ages. Its weakest decisions are the rare ones: when to launch a wave, and when to
-  pull a losing one back.
+- **How well it learned**: on matches it never trained on, its decisions match the scripted rules' 99.88% of the time
+  (99.85% in positions it played into itself). Against the scripted bot of its own tier it won 21 of 40 matches, with
+  both sides reaching about the same ages.
+- **Attack and retreat** (`node scripts/wave-check.js`, 60 matches against the scripted bot): the scripted rules agree
+  with every wave it launches, and it launches on the same think they would (it used to be 70% of them, 6 thinks late).
+  They agree with all of its pull-backs (was 56%), and when they call a retreat it pulls back at once (it used to be 14
+  thinks late, 6 of 28 retreats were never made, and 73 soldiers were lost meanwhile; now 2).
 - **Difficulty** (`src/ai/learned/pacer.js`): every 10 seconds the opponent compares its strength with yours and
   works faster or slower, and aims for a bigger or smaller economy and army, to stay in its tier's band.
 

@@ -82,6 +82,10 @@ const SEARCH_STEP = 4, SEARCH_FRESH = 2400;
 // under its Towers, and fought its whole army alone. A wave that crosses in one trip still lands by the enemy base:
 // gathering it gained nothing and cost the walk (12 seeds, medium vs medium, 45 min: 8 matches decided, not 11).
 const BEACH_RANGE = [12, 22], BEACH_BEST = 15, BEACH_CLEAR = 13, STAGE_WAIT = 1800;
+// Out of a wave, soldiers keep within LEASH tiles of home unless they are on our ground (near our buildings or
+// villagers) or fighting something that is: defenders who chased a raid running home used to follow it into the
+// enemy's base and fight there, an attack neither the wave rules nor the adaptive pacer's hold-fire had decided on.
+const LEASH = 25;
 // Most of each building a policy may put up (Towers: the tier's count plus one), above anything the scripted rules
 // build, so a wrong decision can't fill the base with copies. Dropsites built by the resources come on top.
 const BUILD_CAP = { barracks: 4, storage_pit: 2, granary: 2, archery_range: 2, stable: 2 };
@@ -1522,6 +1526,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     let idle = army.filter(u => u.order.type === 'idle'); // taken before the relic runners get their orders
     if (roundId === 'relics') sendRelicRunners(army);
     const defending = defendHome(army, idle, home, buildings, vills);
+    leash(army, home, buildings, vills);
     if (defending) idle = idle.filter(u => !defending.has(u.id));
     if (!updateWave(army, roundId, home, !!defending, macro)) return;
     const party = bot.party ? army.filter(u => bot.party.has(u.id)) : army, out = party.length ? party : army;
@@ -1722,6 +1727,20 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
       if (cmd({ type: 'attack', ids: [soldier.id], targetId: threat.id })) sent.add(soldier.id);
     }
     return sent;
+  }
+  // Soldiers not on a wave who are past LEASH tiles from home walk back when they are idle off our ground, or chasing
+  // something that is off it (see LEASH). retreat() leaves relic carriers, ferried soldiers and other islands alone.
+  function leash(army, home, buildings, vills) {
+    const ours = [...buildings.map(centerOf), ...vills];
+    const ourGround = p => dist(p, home) < 14 || ours.some(o => dist(p, o) < 7);
+    const back = army.filter(u => {
+      if (bot.waveActive && (!bot.party || bot.party.has(u.id))) return false; // the wave's own soldiers
+      if (dist(u, home) <= LEASH) return false;
+      if (u.order.type === 'idle') return !ourGround(u);
+      const target = u.order.type === 'attack' ? game.entities.get(u.order.target) : null;
+      return !!target && !ourGround(target);
+    });
+    retreat(back, home);
   }
   // Ends the wave: the soldiers out on it walk home (when `walk`), no new wave for `rest` ticks, and the next plan is drawn.
   function endWave(home, rest, walk = true) {
