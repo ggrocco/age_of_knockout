@@ -130,7 +130,9 @@ Regicide, Wonder Race, Capture the Relics), nine eras (Stone to AI Future), on a
   only spend what leaves the next age-up affordable, so a bot at war still climbs. Over the sea a wave is the soldiers
   that set out (`bot.party`, the only ones ferried); it ends when two in three are lost, when none is across or at sea
   and no ferry has sailed for `OVERSEA_LAND`, or when those ashore stop getting kills (`OVERSEA_STALL`), and none sets
-  out without a Transport Ship. Waves go for enemy buildings they remember (`seenBuildings`) before sweeping the map
+  out without a Transport Ship. A wave too big to cross in one trip lands at a beachhead out of the Towers' reach
+  (`BEACH_RANGE`, `findBeach`) and gathers there (`stageAshore`) until it is all across, `STAGE_WAIT` has passed or the
+  enemy comes at it, then attacks together. Waves go for enemy buildings they remember (`seenBuildings`) before sweeping the map
   blind, and soldiers can target a Dock from its shore (`landsOf`). With its Town Center lost, a new one's cost is kept
   out of all other spending (`rebuildingTc`) and gatherers are moved to what it lacks; `test/war-climb.test.js` covers
   these. With nothing in sight and nothing remembered, a wave searches (`seenAt`, `search`): each soldier goes to the
