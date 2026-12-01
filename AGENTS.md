@@ -25,6 +25,7 @@ node scripts/train-bot.js                   # retrain src/ai/learned/model.js fr
 node scripts/train-bot.js --threads 2       # the same model on fewer training threads (default: every core)
 node scripts/train-bot.js --quick --out /tmp/m.js   # a two-minute run that checks the training pipeline
 node scripts/pace-check.js 3                # measurement: how well each tier holds its band vs stand-in players
+node scripts/wave-check.js 60               # measurement: the net's wave launches and pull-backs vs the scripted rules
 node test/tools/phone-shots.js              # iPhone screenshots into phone-shots/ (needs npm start; see below)
 bash scripts/build-site.sh _site            # assemble the GitHub Pages site (what pages.yml deploys) into _site/
 node test/tools/browser-smoke.js _site chromium   # browser smoke test of that site (CI: chromium,firefox,webkit)
