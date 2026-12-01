@@ -583,12 +583,14 @@ seed 3, was an ordinary wave). Now, out of a wave, soldiers past `LEASH` = 25 ti
 its ground or fighting something off it (its ground: within 14 tiles of home or 7 of its buildings and villagers, the
 threat zone of defendHome), so defending a far gold mine still works. test/bot-survival.test.js: raiders as fast as the
 defenders run home; the defenders go at most 32 tiles out and come back (on main they went 77, into the enemy base).
-Executor rule only, no retraining. Band test, pooled over its 4 seeds (main / new model / with the leash): easy 0.848 /
-0.842 / 0.844 (0.80-0.85), medium 0.963 / 1.015 / 0.924 (0.90-0.95, no conquest), hard 1.071 / 1.051 / 1.023
-(1.00-1.10; hard seed 3 still loses an early battle). Final wave-check with the leash: launches 112, 100% agreed, 0.0
-thinks late; pull-backs 50, 100% agreed; retreats 0.1 thinks late, never 0, 2 soldiers lost; the net won 32/60. Sims
-with the leash (scripted bots, main -> this, all clean, max rej 0): bot-sim 12 rivers decided before the cap 44 -> 41
-of 60 (Standard Game 10 -> 8, Death Match 7 -> 5, Regicide 9 -> 11, Wonder 12 -> 12, Relics 6 -> 5); bot-sim 12
-medium,medium islands the same in every round (37/60; no chase crosses the sea); kingdom-sim 12 rivers conquests 11 ->
-10 (territory 1 -> 2), islands the same. Known gap: a few rivers matches a defensive chase used to decide now reach the
-time cap; the waves, not the defenders, are what should end a match.
+Executor rule only, no retraining. Band test under the bands of the time (80-85% / 90-95% / 100-110%), pooled over its
+4 seeds (main / new model / with the leash): easy 0.848 / 0.842 / 0.844 (0.80-0.85), medium 0.963 / 1.015 / 0.924
+(0.90-0.95, no conquest), hard 1.071 / 1.051 / 1.023 (1.00-1.10; hard seed 3 still loses an early battle). Final
+wave-check with the leash: launches 112, 100% agreed, 0.0 thinks late; pull-backs 50, 100% agreed; retreats 0.1 thinks
+late, never 0, 2 soldiers lost; the net won 32/60. Sims with the leash (scripted bots, main -> this, all clean, max rej
+0): bot-sim 12 rivers decided before the cap 44 -> 41 of 60 (Standard Game 10 -> 8, Death Match 7 -> 5, Regicide 9 ->
+11, Wonder 12 -> 12, Relics 6 -> 5); bot-sim 12 medium,medium islands the same in every round (37/60; no chase crosses
+the sea); kingdom-sim 12 rivers conquests 11 -> 10 (territory 1 -> 2), islands the same. Known gap: a few rivers
+matches a defensive chase used to decide now reach the time cap; the waves, not the defenders, are what should end a
+match. With the bands widened since (#96: 75-85% / 90-105% / 105-130%), merged in: band test pooled means easy 0.821,
+medium 0.980 (no conquest), hard 1.131 (hard seed 3 still loses an early battle), all inside; npm test 505/505.
