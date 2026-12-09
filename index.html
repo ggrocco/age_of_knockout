@@ -4,6 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Knockout"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="theme-color" content="#231a11">
 <title>Age of Knockout</title>
+<!-- Set this to your public GA4 Measurement ID (G-...) to enable gameplay stats. -->
+<meta name="ga-measurement-id" content="G-X8301W2P6J">
 <link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css">
 <script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
 </head>
@@ -40,6 +42,14 @@
         <button class="btn danger" value="delete">Delete building</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="stats-consent" class="card" aria-labelledby="stats-title" aria-describedby="stats-help">
+    <h2 id="stats-title">Share usage stats?</h2>
+    <p id="stats-help">Help improve Age of Knockout by letting Google Analytics measure visits and matches played.
+      It uses cookies to recognize returning browsers. Advertising features stay off. Your choice is saved in this browser.</p>
+    <p><a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">How Google uses this data</a>.
+      Change your choice later with Usage stats in the main menu.</p>
+    <div class="stats-actions"><button class="btn" id="stats-decline" autofocus>No thanks</button><button class="btn" id="stats-allow">Allow stats</button></div>
   </dialog>
 </div>
 <!-- A module that fails to load (e.g. three.js not installed) would otherwise leave a blank page. -->

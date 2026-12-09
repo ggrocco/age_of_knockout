@@ -19,6 +19,7 @@ import { MAX_TIME_LIMIT, readTimeLimit } from './time-limit.js';
 import { MAP_TYPES, MAP_NAME, MAP_DESC, readMapType } from './map-type.js';
 import { onInstallChange, screenControlsHtml } from './ui/install.js';
 import { watchSides, watchResult } from './ui/watch.js';
+import { createPlayCounts } from './ui/play-counts.js';
 
 // Keep this setup tied to its public challenge link.
 const FEATURED_CHALLENGE = {
@@ -31,12 +32,18 @@ const MENU_IMAGE = new URL('./assets/industrial-town.webp', import.meta.url).hre
 const params = new URLSearchParams(location.search), AUTO = params.get('autotour') === '1';
 // ?watch=1: a bot plays your side too and you only watch (src/ui/watch.js): no fog, every unit shown, no commands.
 const WATCH = params.get('watch') === '1';
+const playCounts = createPlayCounts();
 // ?seed=N replays a map; otherwise every tournament and quick match gets a fresh map and start position.
 const pickSeed = () => +params.get('seed') || 1 + Math.floor(Math.random() * 100000);
 const TOUCH = params.get('touch') === '1' || matchMedia('(pointer: coarse)').matches;
 document.body.classList.toggle('touch', TOUCH);
 const screenEl = document.getElementById('screen'), app = { tournament: null, match: null, ui: null };
 window.__app = app;
+// A background tab can suspend animation frames for minutes. Restart only the analytics clock when visibility
+// changes, so returning to the game never counts time spent away as active play.
+document.addEventListener('visibilitychange', () => {
+  if (app.match) app.match.statsLast = performance.now();
+});
 let gpuWarned = false;
 // Tournament difficulty level: ?level= wins, else the last pick (browser storage may be unavailable), else Normal.
 // Opponents are a learned bot; easy, medium and hard ones keep their empire at a share of yours (BANDS).
@@ -228,11 +235,17 @@ function frame(match, now) {
   // next due time: averages the cap on 120/144 Hz without catch-up bursts
   match.next = Math.max(match.next, now - budget) + budget;
   const dt = Math.min(0.1, (now - match.last) / 1000);
+  const playedSeconds = (now - (match.statsLast ?? match.last)) / 1000;
+  match.statsLast = now;
   match.last = now;
   match.frames++;
-  if (!ui.paused && !game.result) runTicks(match, dt);
+  if (!ui.paused && !playCounts.settingsOpen && !game.result) {
+    if (!ui.spectating && document.visibilityState === 'visible') match.playCounts.tick(playedSeconds);
+    runTicks(match, dt);
+  }
   if (game.rules.id === 'kingdoms' && game.players[0].defeated && !match.defeatShown) {
     match.defeatShown = true;
+    match.playCounts.finish();
     if (match.autoplay) enableSpectating(match);
     else if (!game.result) showConquered(match);
   }
@@ -244,6 +257,7 @@ function frame(match, now) {
   if (match.frames % 3 === 0) ui.minimap.draw();
   if (game.result && !match.ended) {
     match.ended = true;
+    match.playCounts.finish();
     setTimeout(() => { if (app.match === match) showResult(match); }, AUTO ? 300 : 1200);
   }
 }
@@ -306,6 +320,7 @@ function startMatch({ roundId, seed, oppDiff, label, onEnd, minutes = timeLimit,
   centreOnHome(game, view);
   const match = app.match = {
     game, view, bots, diffs, autoplay, acc: 0, animT: 0, last: performance.now(), ended: false, frames: 0, next: 0, label, onEnd, challenge,
+    playCounts: playCounts.startMatch({ autoplay }),
   };
   app.onResize = () => { view.resize(); };
   window.addEventListener('resize', app.onResize);
@@ -639,6 +654,7 @@ const menuHtml = () => `<div class="card menu">
     <div class="quick-grid">${quickButtonsHtml()}</div></section>
   <details class="controls"><summary>Controls</summary>${TOUCH ? TOUCH_KEYS : DESKTOP_KEYS}</details>
   <footer class="project"><a class="repo" href="${REPO_URL}" target="_blank" rel="noopener">${GITHUB_ICON}<span>View on GitHub</span></a>
+  ${playCounts.available ? '<button class="btn" id="stats-settings">Usage stats</button>' : ''}
   <h3>Contributing</h3>
   <p>Issues, ideas and pull requests are welcome and much appreciated! Age of Knockout is a one-person project made just for fun, so please expect slow replies and reviews.</p></footer></div>`;
 
@@ -666,6 +682,8 @@ function pressOnly(button) {
   }
 }
 function wireMenu() {
+  const statsSettings = document.getElementById('stats-settings');
+  if (statsSettings) statsSettings.onclick = playCounts.openSettings;
   document.getElementById('start-challenge').onclick = startFeaturedChallenge;
   document.getElementById('start').onclick = startTournament;
   document.getElementById('start-kingdoms').onclick = () => startMatch({ roundId: KINGDOMS.id, seed: pickSeed(),

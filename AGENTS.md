@@ -59,6 +59,7 @@ any difference is a behaviour change.
 | `?timeLimit=0..120` | Override the saved time limit in whole minutes; 0 = unlimited, default 25 |
 | `?noTimeLimit=1\|0` | Legacy override: 1 = unlimited, 0 = 25 minutes; `timeLimit` takes precedence |
 | `?touch=1` | Force the phone/touch layout |
+| `?stats=off\|on` | Exclude/include this browser in optional GA4 stats; saved across visits, separate from player consent, with local/automated/bot-only runs always excluded |
 | `&fps=N` | Frame cap (default 60; redraws at 10 FPS while paused/results, immediate camera/selection updates) |
 | `&quality=balanced\|high\|ultra` | Override the saved graphics preset |
 | `buildings.html?team=1&scale=true` | Design page: red team, true scale |

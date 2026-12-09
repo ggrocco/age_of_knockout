@@ -29,6 +29,39 @@ The development server listens on `127.0.0.1:8000` by default. Set `PORT` (or pa
 port; set `HOST` only when your preview proxy requires a different listening interface.
 For hardware render measurements, start the dev server and open `http://localhost:8000/test/tools/render-audit.html?quality=high`. The diagnostic reports CPU and asynchronous GPU timings, restores your saved graphics preference, and is excluded from the nginx image.
 
+## Gameplay stats
+
+Optional [Google Analytics 4](https://analytics.google.com/) records game-page visits and three gameplay events:
+`match_started`, `match_five_minutes` and `match_finished`. The public Measurement ID is configured in the
+`ga-measurement-id` meta tag in `index.html`; an empty ID disables tracking. It uses the free standard GA4
+service, with no server or API key to maintain.
+
+Players choose **Allow stats** or **No thanks** on their first visit. Google is not contacted until they allow
+stats. Their choice is saved in this browser and can be changed through **Usage stats** in the main menu.
+Analytics cookies recognize returning browsers; Google signals and advertising features are disabled. Declining
+later stops collection across open game tabs and removes this game's analytics cookies. No gameplay events from
+before consent are sent.
+
+Tracking only runs on the published `ggrocco.github.io/age_of_knockout/` game. Local/preview sites, automated
+browsers, autoplay, auto-tournaments and watch mode are excluded. Open the game with `?stats=off` once in each
+browser you use for testing to exclude your own activity on later visits; `?stats=on` reverses that choice.
+
+Five minutes means visible, unpaused human play within one match, independent of the speed multiplier. A finish
+means reaching a result (including resignation), or the player's elimination in Kingdom Conquest; leaving for
+the menu or closing the page does not count as a finish. Each match and milestone counts once. The event totals
+are match counts, not unique players; GA4's user reports estimate the audience. Counts begin after deployment
+and can miss visitors who decline or block analytics.
+
+The integration supplies page URLs and referring pages with query strings/fragments removed, plus fixed event
+names. It sends no names, saved games, map seeds or game-player identifiers; GA4 collects its normal browser/session
+data after consent. See [how Google uses data](https://policies.google.com/technologies/partner-sites).
+
+In GA4, use **Realtime** to verify collection, then **Reports → Engagement → Events** to see the gameplay events
+([standard reports can take 24–48 hours](https://support.google.com/analytics/answer/11198161)). Compare
+`match_started` with `match_five_minutes` and `match_finished` to see whether visitors stay to play.
+These events need no custom dimensions. Turn off **Enhanced measurement** for
+the Web data stream to keep collection focused on page visits and these gameplay events.
+
 ## Featured challenge
 
 Choose **Play the Challenge** to start **River Regicide** on a fixed Rivers map against an Easy opponent.
@@ -524,6 +557,7 @@ Static model and contact-shadow transforms stay on the GPU until they change. Bu
 | `?timeLimit=0..120` | Override the saved time limit in whole minutes; 0 = unlimited, default 25 |
 | `?noTimeLimit=1\|0` | Legacy override: 1 = unlimited, 0 = 25 minutes; `timeLimit` takes precedence |
 | `?touch=1` | Force the touch layout |
+| `?stats=off\|on` | Exclude/include this browser in optional GA4 stats; saved across visits, separate from the player's consent choice |
 | `&fps=N` | Frame cap (default 60; redraws at 10 FPS while paused or on the result card, with immediate camera/selection updates) |
 | `&quality=balanced\|high\|ultra` | Graphics preset |
 

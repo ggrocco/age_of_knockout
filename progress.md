@@ -594,3 +594,35 @@ the sea); kingdom-sim 12 rivers conquests 11 -> 10 (territory 1 -> 2), islands t
 matches a defensive chase used to decide now reach the time cap; the waves, not the defenders, are what should end a
 match. With the bands widened since (#96: 75-85% / 90-105% / 105-130%), merged in: band test pooled means easy 0.821,
 medium 0.980 (no conquest), hard 1.131 (hard seed 3 still loses an early battle), all inside; npm test 505/505.
+
+Free gameplay analytics (2026-12-08, owner request: know whether people play, using Google Analytics 4): the public
+Measurement ID `G-X8301W2P6J` is configured in index.html. `src/ui/play-counts.js` loads the Google tag only after
+the player chooses Allow stats; No thanks and later withdrawal stop collection. The main menu's Usage stats
+button reopens that choice. Advertising consent stays denied, Google signals/personalization are disabled, URL
+queries/fragments are removed from the supplied page/referrer URLs, and withdrawal deletes only this game's
+prefixed analytics cookies. There is no server, API secret or additional dependency. Emptying the meta tag disables
+the integration. The supplied GTM container is not loaded: a single direct GA4 tag avoids duplicate measurement.
+
+`match_started`, `match_five_minutes` and `match_finished` count each human match/milestone once. Active play uses
+foreground, unpaused wall time, independently of sim speed and frame rate; changing visibility resets its clock so
+time away never contributes. A Kingdom Conquest player's elimination finishes their stats before spectating;
+quitting/closing without a result does not count as a finish. Local/preview hosts, automated browsers, autoplay,
+autotour and watch mode never load Google. `?stats=off` persists an owner/testing exclusion per browser;
+`?stats=on` clears that exclusion without granting player consent. README and AGENTS.md describe the controls.
+
+PR review also found and fixed consent withdrawal not reaching another open game tab, and gameplay shortcuts
+intercepting Escape/Space on a first-time direct match link. Consent changes and storage clearing now synchronize
+without echo writes. Native dialog keyboard behavior is preserved, and blocked cookie access cannot trap withdrawal.
+
+Checks: npm test 515/515 and npm run lint pass. Ten focused tests cover consent, opt-out, event deduplication,
+early queues, invalid elapsed time and analytics failure isolation. Chromium browser verification uses the
+official GA4 script with every collection
+request intercepted: correct Measurement ID and sanitized page URL, pageview and all three gameplay events,
+paused/hidden time excluded, real-time counting at 5 FPS/8x speed, consent withdrawal and cookie cleanup,
+touch consent at 402x874 and 874x402, Escape/Space on a direct match link, actual two-tab withdrawal,
+Kingdom elimination counted once, bot/test exclusions, and a blocked Google script still allowing a complete
+match. Normal flows have no console/uncaught errors; the deliberately blocked script has only its expected network
+error. The standard four iPhone screenshots were inspected. Pages assembly and its Chromium smoke suite pass
+(macOS needs a temporary BSD-sed compatibility wrapper for the existing Linux build script). No deployment or
+live GA4-dashboard verification performed; physical iPhone/Safari not checked. Counts include only consenting,
+unblocked visitors after deployment, and event totals count matches rather than unique people.
