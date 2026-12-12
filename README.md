@@ -65,7 +65,7 @@ the Web data stream to keep collection focused on page visits and these gameplay
 ## Featured challenge
 
 Choose **Play the Challenge** to start **River Regicide** on a fixed Rivers map against an Easy opponent.
-You have 15 minutes of game time to defeat the enemy king and keep yours alive. The result screen shows your
+You have 25 minutes of game time to defeat the enemy king and keep yours alive. The result screen shows your
 time and offers **Retry same map** and **Copy challenge link**. Everyone who follows that link gets the same setup.
 
 ## How a tournament works
@@ -554,7 +554,7 @@ Static model and contact-shadow transforms stay on the GPU until they change. Bu
 
 | Param | Effect |
 | --- | --- |
-| `?challenge=river-regicide` | Start the featured 15-minute Regicide challenge on a fixed Rivers map against an Easy opponent |
+| `?challenge=river-regicide` | Start the featured 25-minute Regicide challenge on a fixed Rivers map against an Easy opponent |
 | `?mode=kingdoms` | Start standalone four-team Kingdom Conquest; `opp` sets all three opponents |
 | `?round=1..5` | Start that round as a quick match, skipping the menus |
 | `&opp=relaxed\|easy\|medium\|hard` | Opponent for `?round=` (default `medium`); easy, medium and hard keep 75-85%, 90-105% and 105-130% of your strength |

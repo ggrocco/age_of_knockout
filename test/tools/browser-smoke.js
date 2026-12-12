@@ -61,13 +61,14 @@ const challengeSetup = page => page.evaluate(() => {
 const CHECKS = [
   ['featured challenge, result, retry and shared link', '?map=islands&timeLimit=1&opp=hard', async page => {
     await page.waitForFunction(() => document.querySelector('.featured-challenge img')?.naturalWidth > 0);
+    assert.equal(await page.locator('.featured-limit').textContent(), '25 minutes of game time');
     assert.equal(await page.locator('#viewport canvas').count(), 0);
     await clickText(page, 'Play the Challenge');
     await matchRuns(page);
     const setup = await challengeSetup(page);
     assert.equal(setup.seed, 42);
     assert.equal(setup.map, 'rivers');
-    assert.equal(setup.cap, 15 * 1200);
+    assert.equal(setup.cap, 25 * 1200);
     assert.deepEqual(setup.diffs, [null, 'easy']);
     await page.evaluate(() => {
       const { game } = window.__app.match;
