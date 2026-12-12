@@ -26,7 +26,7 @@ const FEATURED_CHALLENGE = {
   id: 'river-regicide', name: 'River Regicide',
   desc: 'Defeat the enemy king before the clock runs out. Keep yours alive.',
   deadline: 'The challenge fails if the enemy king survives.',
-  match: { roundId: 'regicide', seed: 42, oppDiff: 'easy', minutes: 15, map: 'rivers' },
+  match: { roundId: 'regicide', seed: 42, oppDiff: 'easy', minutes: 25, map: 'rivers' },
 };
 const MENU_IMAGE = new URL('./assets/industrial-town.webp', import.meta.url).href;
 const params = new URLSearchParams(location.search), AUTO = params.get('autotour') === '1';
