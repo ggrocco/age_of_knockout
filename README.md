@@ -8,7 +8,7 @@ Or play **Kingdom Conquest**, a standalone round against three AI civilizations:
 
 **Play it in the browser: https://ggrocco.github.io/age_of_knockout/**
 
-![A Bronze Age base in Wonder Race: mud-brick houses, towers, a market and a Wonder 90% built under scaffolding, with the resource chips in the top bar](docs/screenshots/wonder.jpg)
+![A Bronze Age base in Wonder Race on rolling, lit terrain: mud-brick houses, towers, a market and a Wonder 91% built under scaffolding, with the resource chips in the top bar](docs/screenshots/wonder.jpg)
 
 ## Run
 
@@ -70,7 +70,7 @@ time and offers **Retry same map** and **Copy challenge link**. Everyone who fol
 
 ## How a tournament works
 
-![Main menu: the Rules panel (difficulty, map, time-limit slider) beside the Play panel (Begin Tournament, Kingdom Conquest), with five quick-match tiles below](docs/screenshots/menu.jpg)
+![Main menu: the River Regicide featured challenge on top, the Play panel (Begin Tournament, Kingdom Conquest) beside Customize matches (difficulty, map, time-limit slider), with five quick-match tiles below](docs/screenshots/menu.jpg)
 
 Under **Customize matches**, pick a **difficulty** and set the **Time limit** slider. Press **Begin Tournament**, or jump straight into one
 game type with a **Quick match** tile. Both choices are saved in this browser. The keyboard and mouse (or touch)
@@ -196,7 +196,7 @@ four-way groups. Blue, Red, Green and Yellow can be previewed in both the buildi
 
 ## Playing
 
-![Stone Age village with the Town Center selected: the HUD offers Villager, Advance: Tool and Delete](docs/screenshots/village.jpg)
+![Stone Age village on hilly ground by the shore, with the Town Center selected: the HUD offers Villager, Advance: Tool and Delete](docs/screenshots/village.jpg)
 
 You start in the Stone Age (Death Match: Iron Age) with a Town Center and a few villagers on a 112-tile map, at a random point on a ring
 around the centre (the opponent mirrors you). Gather food, wood, gold and stone, build houses for population, and
@@ -329,7 +329,7 @@ siege, and villagers at the back.
 
 ### Controls (phone / touch)
 
-<img src="docs/screenshots/phone.jpg" alt="Phone portrait layout: two-row top bar with labeled resources, Age, population and clock, minimap top right, round action buttons and the Town Center panel" width="260" align="right">
+<img src="docs/screenshots/phone.jpg" alt="Phone portrait layout: two-row top bar with labeled resources, Age, population and clock, minimap top right, round action buttons and the Town Center panel training a Villager" width="260" align="right">
 
 Tap your unit or building to select it; with a selection, tap a target to order it (ground = move, enemy = attack,
 tree/mine/farm = gather, fish (or the water within about a tile and a half of a shoal) = fish with Fishing Ships, own Transport Ship = board, unfinished building = help build, damaged building = repair, relic = pick up).
@@ -389,7 +389,7 @@ On an iPhone the installed game keeps its own settings, separate from the browse
 
 ## Buildings and units by era
 
-![buildings.html: Government Center, Temple, Dock and Wonder rendered in every era from Bronze to AI Future, with what each trains and researches](docs/screenshots/gallery.jpg)
+![buildings.html: Government Center, Temple, Wonder and Academy rendered in every era from Bronze to AI Future, with what each trains and researches](docs/screenshots/gallery.jpg)
 
 Open `http://localhost:8000/buildings.html` to see every building in every era, rendered with the game's own
 models. Under each era it lists what the building trains by then and any upgrade it can start researching in that
@@ -404,7 +404,7 @@ royal appearance. The Age Ladder's **Unit Evolution** link opens this view.
 
 ## Age Ladder
 
-![ages.html: the Stone to Medieval Ages with the buildings (the Dock among them) and units each one brings](docs/screenshots/age-ladder.jpg)
+![ages.html: the Stone to Medieval Ages with the buildings (the Dock among them, from the Stone Age) and units each one brings](docs/screenshots/age-ladder.jpg)
 
 [Open the Age Ladder](https://ggrocco.github.io/age_of_knockout/ages.html) (or `http://localhost:8000/ages.html`) to see
 every Age side by side: the buildings and units it brings, rendered with the game's own models; which buildings you
