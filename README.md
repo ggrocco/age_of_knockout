@@ -500,7 +500,15 @@ time it stayed in its band.
 ## Rendering
 
 The Three.js view uses warm directional lighting, filtered shadows, sky reflections, textured wood/stone/metal,
-wind-blown grass, and reflective water with animated normals and shoreline foam. High and Ultra add ambient
+wind-blown trees, bushes and grass, and reflective water with animated ripples, shifting light and foam along sandy banks.
+Pale shallows mark walkable crossings. Worn paths around the starting settlements, wildflowers and shoreline rushes
+are decorative and have no effect on movement.
+
+Map seeds also shape rolling hills and valleys. Units follow the slopes, towns start in level clearings and buildings
+on hillsides have stone retaining walls. Elevation is visual only. It leaves buildable tiles, travel times, sight
+and combat unchanged. Water and walkable river crossings stay level.
+
+High and Ultra add ambient
 occlusion for depth around buildings, foliage and units. Every era has its own building designs, from hide tents and
 thatch through mud brick, terracotta tile, castles, colonial whitewash, industrial brick and modern concrete to AI Future
 glass. Units have articulated equipment, including separate drone, mech and railgun models for AI Future, and fighters
@@ -512,7 +520,7 @@ restarting the match and are saved in this browser. The default is **High**; try
 on an M2 Max, then adjust for frame rate and battery use. These are starting recommendations, not measured
 performance guarantees on those devices. Use `&quality=balanced|high|ultra` to override the saved preference.
 
-| Preset | Maximum pixel ratio / rendered pixels | Shadow map | Ambient occlusion | Bloom | Grass clumps | Fire, smoke and dust |
+| Preset | Maximum pixel ratio / rendered pixels | Shadow map | Ambient occlusion | Bloom | Grass clumps | Particles |
 | --- | --- | --- | --- | --- | --- | --- |
 | Balanced | 1.5 / 2 million | 1024 | Off | Off | 2,500 | Half as many, up to 600 at once |
 | High | 3 / 4 million | 2048 | Half resolution, 12 samples | Off | 8,000 | Up to 1,500 at once |
@@ -529,10 +537,13 @@ would cost about 3 ms at High, so Balanced and High keep the lights a little bri
 Battles leave marks: a building below half health burns, with more fire and black smoke the more it is damaged; a
 destroyed building goes up in fire, smoke and flying debris; a killed soldier leaves a puff of dust; and cavalry and
 siege engines raise dust as they move (infantry a little, villagers and ships none).
+Villagers scatter wood chips or mineral flakes on the downstroke when chopping trees or mining.
 
 No extra assets, network downloads, or build step are needed. Geometry is shared between models, every model is
-drawn through one batched mesh, and grass is instanced. Decorative grass respects fog and building/resource
-footprints. Float render-target support is checked before enabling sky reflections and ambient occlusion; direct
+drawn through one batched mesh, and grass, rushes and wildflowers share one instanced draw. Vegetation respects fog
+and building/resource footprints. Model surfaces sample a shared 3D grain texture. Water reuses a 128×128 texture
+for wave slopes, height and underwater light patterns, with the shoreline stored in the ground texture's alpha channel.
+Float render-target support is checked before enabling sky reflections and ambient occlusion; direct
 rendering remains available. `test/render-models.test.js` checks every unit and building era for valid geometry and
 animation transforms, and `test/graphics-quality.test.js` covers preference handling, pixel budgets and the
 rendering fallback. Shaders, picking, lighting and visual quality are checked in a browser.

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createParticles } from '../src/render/particles.js';
-import { MODEL_MATERIAL } from '../src/render/models.js';
+import { animate, buildModel, MODEL_MATERIAL } from '../src/render/models.js';
 import { QUALITY } from '../src/render/quality.js';
 
 // A stand-in for the view's groups: a model part (so the building can be measured) and the entity it shows.
@@ -34,6 +34,45 @@ test('nothing is born while the animation clock is paused', () => {
   const p = createParticles({ capacity: 4000, rate: 1 }, random), groups = [group(building(10))];
   for (let i = 0; i < 60; i++) p.update(5, groups); // same time every frame
   assert.equal(p.alive, 0);
+});
+
+test('the Stone Age Town Center lights its hearth only after construction and freezes on pause', () => {
+  const e = { ...building(100, false), type: 'town_center', owner: 0, size: 3 };
+  const g = group(e), p = createParticles({ capacity: 64, rate: 1 }, random);
+  g.userData.anim = buildModel(e, 'stone').anim;
+  run(p, [g], 1);
+  assert.equal(p.alive, 0);
+  e.constructed = true;
+  run(p, [g], 1, 1);
+  const flames = p.alive;
+  assert.ok(flames > 0 && flames <= 5);
+  for (let i = 0; i < 10; i++) p.update(2, [g]);
+  assert.equal(p.alive, flames);
+  p.dispose();
+});
+
+test('villager chips follow working downstrokes, the pause clock and the graphics budget', () => {
+  function chips(kind, phase, rate) {
+    const e = { kind: 'unit', type: 'villager', owner: 0, id: 0, carry: { amount: 0 }, order: { type: 'gather', phase, kind } };
+    const { root, anim } = buildModel(e), g = new THREE.Group();
+    g.add(root); g.userData = { entity: e, anim };
+    const p = createParticles({ capacity: 64, rate }, random);
+    for (const t of [0, 0.02, 0.1, 0.1, 0.12, 0.15]) {
+      animate(g, e, t, false); g.updateMatrixWorld(true); p.update(t, [g]);
+    }
+    const count = p.alive;
+    p.update(1, []);
+    assert.equal(p.alive, 0);
+    p.dispose();
+    return count;
+  }
+  for (const kind of ['wood', 'gold', 'stone']) {
+    assert.equal(chips(kind, 'work', 1), 4);
+    assert.equal(chips(kind, 'work', 0.5), 2);
+    assert.equal(chips(kind, 'go', 1), 0);
+    assert.equal(chips(kind, 'drop', 1), 0);
+  }
+  assert.equal(chips('food', 'work', 1), 0);
 });
 
 test('moving mounted and siege units kick up dust; villagers, ships and standing units do not', () => {

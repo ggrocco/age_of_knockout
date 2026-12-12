@@ -626,3 +626,8 @@ error. The standard four iPhone screenshots were inspected. Pages assembly and i
 (macOS needs a temporary BSD-sed compatibility wrapper for the existing Linux build script). No deployment or
 live GA4-dashboard verification performed; physical iPhone/Safari not checked. Counts include only consenting,
 unblocked visitors after deployment, and event totals count matches rather than unique people.
+
+Terrain elevation (2026-12-11). Rolling hills are a visual feature of the Three.js view. Each map seed gives a
+fixed grid of corner heights, independent of ore depletion and the simulation RNG. Town starts, water and fords
+remain level. Hillside buildings use stone retaining walls. Elevation confers no movement, vision or combat bonus
+and leaves the build rules and minimap grid unchanged.

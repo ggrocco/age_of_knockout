@@ -5,6 +5,7 @@ import { setGlowBloom } from './materials.js';
 import { createModelBatch, PROXY_LAYER } from './batch.js';
 import { prepareCosmetics } from './cosmetics.js';
 import { createContactShadows } from './contact-shadows.js';
+import { B, cached, mesh } from './builder.js';
 import { createTerrain } from './terrain.js';
 import { QUALITY, readQuality, saveQuality, validQuality, renderPixelRatio } from './quality.js';
 import { viewHalfHeight } from './camera-fit.js';
@@ -19,6 +20,7 @@ const geo = {
   box: new THREE.BoxGeometry(1, 1, 1),
   ring: new THREE.RingGeometry(0.55, 0.7, 24),
   plane: new THREE.PlaneGeometry(1, 1),
+  shadow: new THREE.PlaneGeometry(1, 1, 3, 3),
   selection: new THREE.RingGeometry(0.94, 1, 48),
 };
 for (const geometry of Object.values(geo)) geometry.userData.shared = true;
@@ -61,14 +63,14 @@ function detectGpu(renderer) {
 
 // Hemisphere light, sky reflections and the shadow-casting sun, which placeCamera keeps over the focus.
 function addLights(scene, renderer, preset) {
-  scene.add(new THREE.HemisphereLight(0xc9deeb, 0x776342, 1.55));
+  scene.add(new THREE.HemisphereLight(0xb5d9ff, 0x9a7966, 1.7));
   const skyLighting = renderer.extensions.has('EXT_color_buffer_float') ? createSkyLighting(renderer) : null;
   scene.environment = skyLighting?.texture ?? null;
   scene.environmentIntensity = 0.4;
-  const sun = new THREE.DirectionalLight(0xffe5ba, 3.3);
+  const sun = new THREE.DirectionalLight(0xffe4b8, 4.05);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(Math.min(preset.shadows, renderer.capabilities.maxTextureSize));
-  sun.shadow.radius = 2.5; sun.shadow.intensity = 0.85;
+  sun.shadow.radius = 2.5; sun.shadow.intensity = 0.95;
   sun.shadow.normalBias = 0.035; sun.shadow.bias = -0.00015;
   sun.shadow.camera.near = 1; sun.shadow.camera.far = 150;
   scene.add(sun, sun.target);
@@ -76,14 +78,14 @@ function addLights(scene, renderer, preset) {
 }
 
 // Fog of war: an N×N canvas over the map, black where unexplored and dimmed where explored but out of sight.
-function createFogOverlay(scene, game, size) {
+function createFogOverlay(scene, game, size, ground) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const context = canvas.getContext('2d'), image = context.createImageData(size, size);
   const texture = new THREE.CanvasTexture(canvas);
   texture.magFilter = THREE.LinearFilter;
-  const fog = new THREE.Mesh(geo.plane, new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }));
-  fog.rotation.x = -Math.PI / 2; fog.scale.set(size, size, 1); fog.position.set(size / 2, 0.08, size / 2); fog.renderOrder = 1;
+  const fog = new THREE.Mesh(ground.geometry, new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }));
+  fog.rotation.copy(ground.rotation); fog.position.copy(ground.position); fog.position.y += 0.08; fog.renderOrder = 1;
   scene.add(fog);
   let stamp = -1;
   // Vision only changes every 4 ticks.
@@ -106,7 +108,7 @@ function createBlobShadowMaterial() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 64;
   const context = canvas.getContext('2d'), gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gradient.addColorStop(0, 'rgba(20,14,6,0.38)'); gradient.addColorStop(0.45, 'rgba(20,14,6,0.18)');
+  gradient.addColorStop(0, 'rgba(18,19,32,0.65)'); gradient.addColorStop(0.45, 'rgba(20,18,28,0.32)');
   gradient.addColorStop(1, 'rgba(20,14,6,0)');
   context.fillStyle = gradient;
   context.fillRect(0, 0, 64, 64);
@@ -114,6 +116,35 @@ function createBlobShadowMaterial() {
   const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false });
   material.userData.shared = true;
   return { material, texture };
+}
+
+// Level the footprint with a battered stone wall and an uneven rim of fieldstones.
+// Cache by width and whole masonry courses so the surface grain keeps its world scale.
+function retainingWall(size, depth) {
+  const courses = Math.ceil((depth + 0.025) / 0.25);
+  const base = mesh(cached(`hillside-base-${size}-${courses}`, () => {
+    const b = new B(), width = size - 0.14, h = courses * 0.25;
+    b.box(width, h - 0.07, width, 0xa6977b, 0, -h);
+    b.box(width, 0.07, width, 0x8b7549, 0, -0.07);
+    const stones = [0x77654b, 0xa18f70, 0x887960, 0x716a56, 0xb19b75];
+    for (let side = 0; side < 4; side++) {
+      const angle = side * Math.PI / 2, c = Math.cos(angle), s = Math.sin(angle);
+      for (let j = 0; j < size * 2; j++) {
+        const u = ((j + 0.5) / (size * 2) - 0.5) * width, v = width / 2 - 0.085;
+        const k = (j * 3 + side) % stones.length;
+        b.rock(0.25, stones[k], u * c + v * s, -0.19, v * c - u * s, 1.07, 0.49 + k * 0.025, 0.59, angle + k * 0.035);
+      }
+    }
+    const geometry = b.geometry(), vertices = geometry.attributes.position;
+    for (let i = 0; i < vertices.count; i++) {
+      const flare = 1 + 0.12 * Math.max(0, -vertices.getY(i) - 0.2) / (h * width);
+      vertices.setXYZ(i, vertices.getX(i) * flare, vertices.getY(i), vertices.getZ(i) * flare);
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  }));
+  base.userData.foundation = true;
+  return base;
 }
 
 // Where an entity stands in the world: a building's centre, a relic raised while carried.
@@ -185,7 +216,7 @@ export function createView(container, game) {
   scene.background = new THREE.Color(0x20271b);
   // view.frame updates world matrices once, not once per render pass.
   scene.matrixWorldAutoUpdate = false; scene.matrixAutoUpdate = false;
-  const { sun, skyLighting } = addLights(scene, renderer, preset), sunOffset = new THREE.Vector3(-22, 38, 16);
+  const { sun, skyLighting } = addLights(scene, renderer, preset), sunOffset = new THREE.Vector3(-34, 33, 10);
   const mapSize = game.map.size;
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 250);
   const view = {
@@ -252,10 +283,14 @@ export function createView(container, game) {
     terrain.setQuality(preset); particles.setQuality(preset.particles);
     view.resize();
   };
-  view.pan = (dx, dz) => {
-    view.focus.x = Math.max(0, Math.min(mapSize, view.focus.x + dx));
-    view.focus.z = Math.max(0, Math.min(mapSize, view.focus.z + dz));
-    view.invalidate();
+  view.pan = (dx, dz, anchor) => {
+    // Translate in screen space, then re-intersect the centre ray. A drag or pinch
+    // must keep its anchor even if the camera centre crosses a different slope.
+    const dy = anchor ? heightAt(anchor.x, anchor.y) - heightAt(anchor.x - dx, anchor.y - dz) : 0;
+    const origin = view.focus.clone().add(new THREE.Vector3(dx, dy, dz));
+    const centre = terrain.elevation.pick({ origin, direction: CAMERA_DIRECTION });
+    if (centre) { view.centerOn(centre.x, centre.y); return; }
+    view.centerOn(Math.max(0, Math.min(mapSize, view.focus.x + dx)), Math.max(0, Math.min(mapSize, view.focus.z + dz)));
   };
   // 3 lets a phone close in to ~7 tiles across in portrait; a big screen's width cap must not cost zoom-out reach.
   view.setZoom = zoom => {
@@ -263,22 +298,25 @@ export function createView(container, game) {
     view.zoom = Math.max(3, Math.min(34 / fit, zoom));
     view.invalidate();
   };
-  view.centerOn = (x, y) => { view.focus.set(x, 0, y); view.invalidate(); };
+  view.centerOn = (x, y) => { view.focus.set(x, heightAt(x, y), y); view.invalidate(); };
 
   // ---------- terrain ----------
   const terrain = createTerrain(game, renderer, preset), ground = terrain.ground;
+  const { heightAt, foundation } = terrain.elevation;
+  view.focus.y = heightAt(view.focus.x, view.focus.z);
   scene.add(ground, terrain.water, terrain.grass);
   const outer = new THREE.Mesh(geo.plane, new THREE.MeshBasicMaterial({ color: 0x1c2618 })); // the dark border around the map
   outer.rotation.x = -Math.PI / 2; outer.scale.set(mapSize * 3, mapSize * 3, 1); outer.position.set(mapSize / 2, -0.05, mapSize / 2);
   scene.add(outer);
   view.ground = ground;
 
-  const fog = createFogOverlay(scene, game, mapSize);
+  const fog = createFogOverlay(scene, game, mapSize, ground);
   view.fogEnabled = true;
 
   // ---------- entity meshes ----------
   const blobShadow = createBlobShadowMaterial();
-  const shadows = createContactShadows(scene, geo.plane, blobShadow.material, () => effects.invalidate());
+  const ringMaterial = terrain.drape(overlay.ring.clone(), 0.055);
+  const shadows = createContactShadows(scene, geo.shadow, terrain.drape(blobShadow.material, 0.045), () => effects.invalidate());
   const activeGroups = new Set(), dirtyGroups = new Set();
   let groupSeq = 0;
   // The era a model is drawn in: its owner's for a building, the unit's look era (era-units.js) for a unit.
@@ -290,6 +328,11 @@ export function createView(container, game) {
     const age = lookAge(e);
     const model = buildModel(e, age);
     group.add(model.root);
+    if (e.kind === 'building') {
+      const { high, depth } = foundation(e.x, e.y, e.size);
+      group.userData.floor = high;
+      if (depth > 0.015) group.add(retainingWall(e.size, depth));
+    }
     group.userData.anim = model.anim;
     group.userData.age = age;
     const blobSize = new THREE.Vector3(model.shadow * 2.8, model.shadow * 2.8, 1);
@@ -316,7 +359,7 @@ export function createView(container, game) {
   function selectionRing(group) {
     const data = group.userData;
     if (data.ring) return data.ring;
-    const ring = data.ring = new THREE.Mesh(geo.selection, overlay.ring);
+    const ring = data.ring = new THREE.Mesh(geo.selection, ringMaterial);
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05;
     const radius = data.kind === 'building' ? data.entity.size * 0.68 : 0.48;
     ring.scale.set(radius, radius, 1); ring.renderOrder = 3; ring.raycast = noRaycast;
@@ -376,6 +419,7 @@ export function createView(container, game) {
     if (e.kind !== 'resource') { scene.add(group); activeGroups.add(group); }
     view.pickables.push(group);
     group.position.set(...worldPos(e));
+    group.position.y += group.userData.floor ?? heightAt(group.position.x, group.position.z);
     effects.invalidate();
     return group;
   }
@@ -436,6 +480,7 @@ export function createView(container, game) {
     let moving = false;
     if (e.kind === 'unit') moving = moveUnitGroup(game, group, e, x, z, blend, dt);
     else group.position.set(x, y, z);
+    group.position.y += data.floor ?? heightAt(group.position.x, group.position.z);
     const unitOrBuilding = e.kind === 'unit' || e.kind === 'building';
     if (unitOrBuilding) updateHitPop(group, data, e, dt);
     animate(group, e, t, moving);
@@ -473,7 +518,7 @@ export function createView(container, game) {
     const size = BUILDINGS[type].size;
     ghost.visible = true;
     ghost.scale.set(size, 1.2, size);
-    ghost.position.set(tx + size / 2, 0.6, ty + size / 2);
+    ghost.position.set(tx + size / 2, foundation(tx, ty, size).high + 0.6, ty + size / 2);
     ghost.material.color.setHex(ok ? GHOST_OK : GHOST_BAD);
   };
   // wall ghost line: one 1x1 box per tile (lineTiles caps a line at 64), green where okFlags[i], red elsewhere; null hides it
@@ -494,7 +539,8 @@ export function createView(container, game) {
     if (!tiles || !tiles.length) { ghostLine.visible = false; return; }
     const count = Math.min(tiles.length, GHOST_LINE_MAX);
     for (let i = 0; i < count; i++) {
-      ghostLine.setMatrixAt(i, tileMatrix.makeScale(1, 1.2, 1).setPosition(tiles[i].x + 0.5, 0.6, tiles[i].y + 0.5));
+      const { x, y } = tiles[i];
+      ghostLine.setMatrixAt(i, tileMatrix.makeScale(1, 1.2, 1).setPosition(x + 0.5, foundation(x, y, 1).high + 0.6, y + 0.5));
       ghostLine.setColorAt(i, okFlags?.[i] ? ghostOk : ghostBad);
     }
     ghostLine.count = count;
@@ -521,18 +567,17 @@ export function createView(container, game) {
   };
   view.pickGround = (clientX, clientY) => {
     setRay(clientX, clientY);
-    const hit = ray.intersectObject(ground)[0];
-    return hit ? { x: hit.point.x, y: hit.point.z } : null;
+    return terrain.elevation.pick(ray.ray);
   };
   view.project = (x, y) => {
-    const projected = new THREE.Vector3(x, 0.4, y).project(camera), rect = renderer.domElement.getBoundingClientRect();
+    const projected = new THREE.Vector3(x, heightAt(x, y) + 0.4, y).project(camera), rect = renderer.domElement.getBoundingClientRect();
     return { x: rect.left + (projected.x + 1) / 2 * rect.width, y: rect.top + (1 - projected.y) / 2 * rect.height };
   };
   view.dispose = () => {
     effects.dispose(); terrain.dispose(); skyLighting?.dispose(); batch.dispose(); shadows.dispose(); ghostLine.dispose(); particles.dispose();
     for (const group of view.groups.values()) if (group.userData.kind === 'resource') disposeObject(group);
     disposeObject(scene);
-    blobShadow.material.dispose(); blobShadow.texture.dispose();
+    ringMaterial.dispose(); blobShadow.material.dispose(); blobShadow.texture.dispose();
     sun.shadow.dispose();
     renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
   };
@@ -542,8 +587,8 @@ export function createView(container, game) {
   const markers = [];
   view.marker = (x, y) => {
     const material = new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, side: THREE.DoubleSide, depthTest: false });
-    const marker = new THREE.Mesh(geo.ring, material);
-    marker.rotation.x = -Math.PI / 2; marker.position.set(x, 0.12, y); marker.renderOrder = 6; marker.userData.age = 0;
+    const marker = new THREE.Mesh(geo.ring, terrain.drape(material, 0.12));
+    marker.rotation.x = -Math.PI / 2; marker.position.set(x, heightAt(x, y) + 0.12, y); marker.renderOrder = 6; marker.userData.age = 0;
     scene.add(marker);
     markers.push(marker);
     effects.invalidate();

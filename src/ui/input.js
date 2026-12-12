@@ -495,7 +495,7 @@ export function createInput(ui) {
   function panBy(prev, cur) { // keep the world point under the finger fixed
     const view = ui.view, from = view.pickGround(prev.x, prev.y), to = view.pickGround(cur.x, cur.y);
     if (!from || !to) return;
-    view.pan(from.x - to.x, from.y - to.y);
+    view.pan(from.x - to.x, from.y - to.y, from);
     view.refreshCamera();
   }
   function setPlaceTile(x, y) {
@@ -548,7 +548,7 @@ export function createInput(ui) {
     }
     const now = view.pickGround(pinch.centre.x, pinch.centre.y);
     if (anchor && now) {
-      view.pan(anchor.x - now.x, anchor.y - now.y);
+      view.pan(anchor.x - now.x, anchor.y - now.y, anchor);
       view.refreshCamera();
     }
     gesture.pinch = pinch;

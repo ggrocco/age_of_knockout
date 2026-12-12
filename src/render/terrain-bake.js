@@ -7,11 +7,10 @@ function createBakeMaterial(input, { size, starts }, seed, side) {
     uniforms: {
       terrainGrid: { value: input }, terrainSeed: { value: seed >>> 0 },
       terrainSize: { value: size }, textureSide: { value: side },
-      startA: { value: new THREE.Vector2(starts[0].x + 0.5, starts[0].y + 0.5) },
-      startB: { value: new THREE.Vector2(starts[1].x + 0.5, starts[1].y + 0.5) },
+      camps: { value: starts.map(start => new THREE.Vector2(start.x + 0.5, start.y + 0.5)) },
     },
     vertexShader: 'in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: FRAGMENT,
+    defines: { CAMP_COUNT: starts.length }, fragmentShader: FRAGMENT,
     depthTest: false, depthWrite: false,
   });
 }
@@ -32,10 +31,16 @@ function renderInto(renderer, target, side, scene, beforeRender) {
 
 // The small simulation grid stays on the CPU. The millions of decorative pixels
 // are generated into a mipmapped GPU texture, never read back during play.
-export function bakeTerrain(renderer, map, seed, shore, scale = 24) {
+export function bakeTerrain(renderer, map, seed, shore, scale = 24, elevation) {
   const { size, tiles } = map;
-  // Per tile: red = tile type, green = shore distance.
+  // Per tile: red = tile type, green = signed shore distance (positive in water).
   const grid = new Float32Array(size * size * 4);
+  // Blue and alpha hold altitude and slope. Only the tile type can change during play.
+  if (elevation) for (let z = 0; z < size; z++) for (let x = 0; x < size; x++) {
+    const i = (z * size + x) * 4, at = elevation.heightAt;
+    grid[i + 2] = at(x + 0.5, z + 0.5);
+    grid[i + 3] = Math.hypot(at(x + 1, z + 0.5) - at(x, z + 0.5), at(x + 0.5, z + 1) - at(x + 0.5, z));
+  }
   const updateGrid = () => {
     for (let i = 0; i < size * size; i++) { grid[i * 4] = tiles[i]; grid[i * 4 + 1] = shore[i]; }
     input.needsUpdate = true;
@@ -70,8 +75,7 @@ uniform highp sampler2D terrainGrid;
 uniform uint terrainSeed;
 uniform float terrainSize;
 uniform float textureSide;
-uniform vec2 startA;
-uniform vec2 startB;
+uniform vec2 camps[CAMP_COUNT];
 out vec4 bakedColor;
 float hash(ivec2 p, uint seed) {
   uint n = uint(p.x) * 374761393u ^ uint(p.y) * 668265263u ^ seed;
@@ -83,7 +87,7 @@ float noise(vec2 p, uint seed) {
   return mix(mix(hash(i,seed),hash(i+ivec2(1,0),seed),f.x),
     mix(hash(i+ivec2(0,1),seed),hash(i+ivec2(1,1),seed),f.x),f.y);
 }
-vec2 cell(ivec2 p) { return texelFetch(terrainGrid, clamp(p,ivec2(0),ivec2(int(terrainSize)-1)),0).rg; }
+vec4 cell(ivec2 p) { return texelFetch(terrainGrid, clamp(p,ivec2(0),ivec2(int(terrainSize)-1)),0); }
 float oreAt(ivec2 p) {
   if (any(lessThan(p,ivec2(0))) || any(greaterThanEqual(p,ivec2(int(terrainSize))))) return 0.0;
   return cell(p).r;
@@ -109,13 +113,43 @@ vec3 oreColor(vec2 p, ivec2 pixel, float kind) {
   float crack = abs(noise(p*2.3,terrainSeed+83u)-0.5) < 0.022 ? 0.62 : 1.0;
   return (vec3(124.0,122.0,116.0)+rough*vec3(26.0,25.0,22.0)+fine*vec3(20.0,20.0,18.0))*crack;
 }
-float shoreAt(vec2 p) {
+vec3 landscape(vec2 p) {
   vec2 q = p - 0.5; ivec2 i = ivec2(floor(q)); vec2 f = fract(q);
-  return mix(mix(cell(i).g,cell(i+ivec2(1,0)).g,f.x),
-    mix(cell(i+ivec2(0,1)).g,cell(i+ivec2(1,1)).g,f.x),f.y);
+  return mix(mix(cell(i).gba,cell(i+ivec2(1,0)).gba,f.x),
+    mix(cell(i+ivec2(0,1)).gba,cell(i+ivec2(1,1)).gba,f.x),f.y);
 }
 vec3 linearColor(vec3 c) {
   return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+// A worn yard with forked paths that dwindle into the grass. Decorative only, independent of orders.
+float pathWear(vec2 p, float rough) {
+  float wear = 0.0;
+  for (int i = 0; i < CAMP_COUNT; ++i) {
+    vec2 q = p - camps[i];
+    float d = length(q);
+    if (d > 9.0) continue;
+    float yard = 1.0 - smoothstep(1.45, 2.55, d + rough);
+    float bend = 0.52 * sin(q.y * 0.87) - 0.16 * q.y;
+    float track = abs(q.x + bend);
+    float fork = abs(q.y - 0.37 * q.x - 0.54 * sin(q.x * 0.92));
+    float edge = min(track, fork + 0.1) + rough * 0.57 + d * 0.045;
+    float trail = (1.0 - smoothstep(0.32, 0.88, edge)) * (1.0 - smoothstep(4.0, 9.0, d));
+    wear = max(wear, max(yard, trail));
+  }
+  return wear;
+}
+// Tiny stones with a light-facing bevel and a cast shadow, baked once into sandy and worn ground.
+vec3 gravel(vec3 color, vec2 p, float amount) {
+  vec2 grid = p * 2.7;
+  ivec2 i = ivec2(floor(grid));
+  float roll = hash(i, terrainSeed + 42u);
+  if (roll > amount) return color;
+  vec2 center = vec2(hash(i, terrainSeed + 44u), hash(i, terrainSeed + 45u));
+  vec2 v = (fract(grid) - 0.24 - center * 0.52) * vec2(0.85, 1.24);
+  float r = 0.07 + center.x * 0.135;
+  color *= 1.0 - 0.37 * (1.0 - smoothstep(r, r + 0.09, length(v - vec2(0.07, -0.04))));
+  vec3 pebble = mix(vec3(99.,80.,58.), vec3(213.,193.,152.), smoothstep(-r,r,v.y-v.x));
+  return mix(color, pebble, 1.0 - smoothstep(r - 0.06,r + 0.03,length(v)));
 }
 void main() {
   // CanvasTexture flipped the original image vertically. Match that world orientation
@@ -124,24 +158,40 @@ void main() {
   vec2 p = pixel * terrainSize / textureSide;
   float broad = noise(p * 0.22, terrainSeed), detail = noise(p * 2.7, terrainSeed + 9u);
   float grain = hash(ivec2(pixel), terrainSeed + 31u) - 0.5;
-  float shore = shoreAt(p); vec3 color;
+  vec3 land = landscape(p);
+  float shore = land.x + (detail - 0.5) * 0.13;
+  vec3 color;
+  float wear = 0.0;
   float kind = cell(ivec2(floor(p))).r;
-  if (kind == 1.0) {
-    float shallow = max(0.0,1.0-shore/4.0);
-    color = vec3(28.0,68.0,74.0) + shallow * vec3(28.0,38.0,34.0);
+  if (shore > 0.0) {
+    color = mix(vec3(100.0,142.0,122.0), vec3(19.0,49.0,71.0), smoothstep(0.0, 2.8, shore));
   } else {
-    float earth = max(0.0,(broad-0.52)*2.2);
-    earth = max(earth,max(0.0,1.0-distance(p,startA)/5.0)*0.85);
-    earth = max(earth,max(0.0,1.0-distance(p,startB)/5.0)*0.85);
-    float sand = max(0.0,1.0-shore/2.0)*0.7;
-    color = mix(vec3(83.0,94.0,47.0)+broad*vec3(30.0,30.0,16.0),vec3(141.0,119.0,80.0),earth);
-    color = mix(color,vec3(166.0,150.0,106.0),sand);
-    if (kind == 4.0) color = vec3(76.0,104.0,88.0) + broad*vec3(18.0,16.0,10.0); // shallows: a wet sand bed seen through clear water
-    if (kind == 2.0 || kind == 3.0) color = mix(color,oreColor(p,ivec2(pixel),kind),oreWeight(p,kind));
+    float meadow = noise(p * 0.86, terrainSeed + 11u);
+    float tufts = noise(p * vec2(7.8,5.4), terrainSeed + 33u);
+    float rough = (detail - 0.5) * 0.48 + (meadow - 0.5) * 0.58 + (tufts - 0.5) * 0.26;
+    wear = pathWear(p, rough);
+    float sun = smoothstep(0.24,0.85,broad + rough * 0.2);
+    color = mix(vec3(71.,100.,55.),vec3(132.,140.,69.),sun);
+    color += (meadow - 0.5) * vec3(22.,21.,12.) + (tufts - 0.5) * vec3(28.,28.,12.);
+    // Drier hilltops and broken seams of exposed earth on the steeper slopes.
+    float high = smoothstep(0.36, 1.95, land.y + rough * 0.42);
+    color += high * vec3(32., 14., -5.);
+    float bank = smoothstep(0.24, 0.36, land.z + rough * 0.15);
+    float seam = noise(p * vec2(1.9, 3.8) + land.y * 5.0, terrainSeed + 67u);
+    vec3 shale = mix(vec3(83., 71., 59.), vec3(175., 152., 109.), seam);
+    color = mix(color, shale, bank * smoothstep(0.25, 0.67, meadow + rough) * 0.8);
+    float soil = max(0.55 * smoothstep(0.76,0.95,broad + rough * 0.24), wear);
+    color = mix(color, vec3(159.,124.,84.) + (meadow - 0.5) * 28.0, soil);
   }
+  float sand = smoothstep(-1.0, -0.25, shore + (detail - 0.5) * 0.42);
+  vec3 beach = mix(vec3(196.0,169.0,112.0),vec3(150.0,129.0,90.0),smoothstep(-0.24, 0.0, shore));
+  color = mix(color, beach, sand * (1.0 - smoothstep(0.0, 0.4, shore)));
+  if (shore < 0.15) color = gravel(color, p, 0.013 + 0.28 * sand + 0.25 * wear);
+  if (kind == 2.0 || kind == 3.0) color = mix(color,oreColor(p,ivec2(pixel),kind),oreWeight(p,kind));
   color = clamp(color+(detail-0.5)*17.0+grain*13.0,0.0,255.0);
   // The sRGB render attachment encodes linear output. Subsequent terrain sampling
   // therefore has exactly the same color-space contract as the old canvas texture.
-  bakedColor = vec4(linearColor(color/255.0),1.0);
+  // The ground is opaque. Reuse its linear alpha channel for the water shader's bank contours.
+  bakedColor = vec4(linearColor(color/255.0), 0.5 + shore / 8.0);
 }
 `;
