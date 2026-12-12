@@ -473,6 +473,7 @@ export const buildingStyle = age => styleOf(age).key;
 // Static extras outside the body (they don't grow with construction): mast, scaffold, crops and the flag pivot.
 function addBuildingExtras(root, anim, geos) {
   const { extra } = geos;
+  if (extra.hearth) anim.hearth = extra.hearth;
   if (geos.mast) { anim.mast = mesh(geos.mast); root.add(anim.mast); } // flagpoles, antennas, spire tips: outside the body's height
   if (extra.scaffold) { anim.scaffold = mesh(extra.scaffold); root.add(anim.scaffold); }
   if (extra.crops) { anim.crops = mesh(extra.crops); root.add(anim.crops); }
@@ -523,64 +524,116 @@ function buildingModel(e, age = 'stone') {
 }
 
 // ---------- nature ----------
-// A pine: five stacked cones, each ringed with tufts.
-function pineCrown(b, height) {
-  for (let tier = 0; tier < 5; tier++) {
-    const radius = 0.65 - tier * 0.105, y = height * 0.25 + tier * 0.29;
-    b.cone(radius, 0.65, [0x384f2c, 0x455e31, 0x536c36][tier % 3], 0, y, 0, 9, tier * 0.7);
-    for (let j = 0; j < 5; j++) {
-      const angle = j * 1.256 + tier;
-      b.foliage(radius * 0.43, 0x496138, Math.cos(angle) * radius * 0.56, y + 0.03, Math.sin(angle) * radius * 0.56, 1, 0.5, 1, angle);
+const LEAF_CLUSTER = new THREE.IcosahedronGeometry(1);
+const leafSpray = (() => {
+  const geometry = new THREE.BufferGeometry(), points = [];
+  for (let j = 0; j < 5; j++) {
+    const a = j * Math.PI * 0.4, c = Math.cos(a), s = Math.sin(a);
+    const tip = [c * 0.92, j % 2 ? 0.34 : 0.14, s * 0.92], base = [0, 0, 0];
+    for (const side of [-1, 1]) {
+      const edge = [c * 0.48 - side * s * 0.24, 0.36, s * 0.48 + side * c * 0.24];
+      if (side === 1) points.push(...base, ...edge, ...tip);
+      else points.push(...base, ...tip, ...edge);
+    }
+  }
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+})();
+// A tier of drooping evergreen boughs. The points project past the core, breaking up the outline.
+function pineCrown(b, height, random) {
+  const greens = [0x20493c, 0x285643, 0x376c4b, 0x488054, 0x689455];
+  for (let tier = 0; tier < greens.length; tier++) {
+    const r = 0.58 - tier * 0.1, y = height * (0.26 + tier * 0.16);
+    b.cone(r, height * 0.36, greens[tier], 0, y, 0, 9, tier);
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4 + tier, reach = r * (0.56 + random() * 0.15);
+      const x = Math.sin(a), z = Math.cos(a);
+      b.add(LEAF_CLUSTER, greens[tier], x * reach, y + 0.09, z * reach,
+        r * 0.39, r * 0.26, r * 0.72, z * 0.56, a, -x * 0.56);
     }
   }
 }
-const LEAF_COLORS = [0x526c32, 0x637c3b, 0x465e2c, 0x768448];
-// A broadleaf: seven branches, each ending in three random leaf clumps, and a clump on top.
-function broadleafCrown(b, height, random) {
-  for (let i = 0; i < 7; i++) {
-    const angle = i * 2.4, radius = 0.28 + random() * 0.2, x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
-    const y = height * 0.52 + random() * 0.45;
-    b.cylT(0.025, 0.075, 0.65, 0x685038, x * 0.5, y - 0.45, z * 0.5, 7, Math.sin(angle) * 0.6, 0, -Math.cos(angle) * 0.6);
-    for (let j = 0; j < 3; j++) {
-      // Arguments are evaluated left to right, so the random draws keep their order.
-      b.foliage(0.28 + random() * 0.15, LEAF_COLORS[(i + j) % 4],
-        x + (random() - 0.5) * 0.35, y + random() * 0.27, z + (random() - 0.5) * 0.35, 1, 0.8, 1, random() * 6);
+// Lower branches stay in shade. The upper clusters catch more yellow light. Null variants are pines.
+const LEAVES = [
+  null,
+  [0x315332, 0x477338, 0x68913c, 0x91aa46],
+  [0x394f27, 0x657833, 0x92a13f, 0xb7b64c],
+  null,
+  [0x234e37, 0x38693e, 0x558646, 0x80a74d],
+  [0x535328, 0x85732a, 0xb38c32, 0xd9a941],
+];
+function broadleafCrown(b, height, random, palette) {
+  for (let i = 0; i < 8; i++) {
+    const angle = i * 2.4, radius = (0.42 + random() * 0.1) * (1 - i / 11);
+    const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius, y = height * (0.57 + i * 0.06);
+    const length = Math.hypot(radius, 0.52);
+    b.cylT(0.028, 0.074, length, 0x685038, x / 2, y - 0.26 - length / 2,
+      z / 2, 6, Math.atan2(z, 0.52), 0, -Math.atan2(x, Math.hypot(z, 0.52)));
+    const shade = Math.floor(i / 3), r = 0.31 + random() * 0.1;
+    b.add(unit.rock, palette[shade], x, y, z, r * 1.2, r, r, 0.2, angle);
+    for (let j = 0; j < 4; j++) {
+      const a = j * Math.PI / 2 + angle, size = r * (0.48 + random() * 0.32);
+      const cx = x + Math.cos(a) * r * 0.65, cy = y + r * (0.38 + random() * 0.4), cz = z + Math.sin(a) * r * 0.65;
+      b.add(LEAF_CLUSTER, palette[shade + 1], cx, cy, cz, size * 1.2, size * 0.88, size * 1.2, 0.3, a);
+      // A folded spray of leaves stands proud of the sunlit surface.
+      b.add(leafSpray, palette[Math.min(3, shade + 2)], cx, cy + size * 0.65, cz,
+        size, size, size, 0, a);
     }
   }
-  b.foliage(0.42, 0x687d3c, 0, height * 0.86, 0, 1, 0.7, 1);
 }
 function tree(variant) {
-  const random = rng(variant + 11), b = new B(), pine = variant % 3 === 0, height = 1.5 + random() * 0.7;
-  b.cylT(0.065, 0.15, height * 0.75, 0x685038, 0, 0, 0, 8);
-  for (let i = 0; i < 5; i++) { // roots
-    const angle = i * Math.PI * 0.4;
-    b.cylT(0.035, 0.09, 0.38, C.woodD, Math.sin(angle) * 0.09, 0.02, Math.cos(angle) * 0.09, 6,
-      Math.sin(angle) * 0.7, 0, Math.cos(angle) * 0.7);
+  const random = rng(variant + 11), b = new B(), height = 1.55 + random() * 0.62;
+  b.cylT(0.065, 0.15, height * 0.85, 0x685038, 0, 0, 0, 8);
+  for (let i = 0; i < 5; i++) {
+    const a = i * Math.PI * 0.4, x = Math.sin(a), z = Math.cos(a);
+    b.cylT(0.085, 0.035, 0.42, C.woodD, x * 0.15, -0.07, z * 0.15, 5, -z * 0.7, 0, x * 0.7);
+    b.rock(0.11, i % 2 ? 0x64823d : 0x476331, x * 0.23, 0, z * 0.23, 1.4, 0.65, 1, a);
   }
-  if (pine) pineCrown(b, height);
-  else broadleafCrown(b, height, random);
+  if (LEAVES[variant]) broadleafCrown(b, height, random, LEAVES[variant]);
+  else pineCrown(b, height, random);
   return b.geometry();
 }
 function rockPile(kind, variant) {
   const gold = kind === 'gold', random = rng(variant + (gold ? 77 : 33)), b = new B();
-  const base = gold ? 0x8a8478 : 0x9ca3af, dark = gold ? 0x6f6a60 : 0x6b7280;
-  b.rock(0.42, base, 0, 0, 0, 1.1, 0.75, 0.95, random() * 3).rock(0.28, dark, 0.32, 0, 0.12, 1, 0.8, 1, random() * 3)
-    .rock(0.22, base, -0.3, 0, 0.18, 1, 0.9, 1, random() * 3);
-  if (gold) for (let i = 0; i < 5; i++) { // nuggets
-    b.rock(0.11 + random() * 0.06, [C.gold, 0xffd84a, 0xe0a81a][i % 3],
-      (random() - 0.5) * 0.6, 0.28 + random() * 0.15, (random() - 0.5) * 0.5, 1, 1, 1, random() * 3);
+  const base = gold ? 0x675448 : 0x808e9f, dark = gold ? 0x493e37 : 0x545f71;
+  b.rock(0.44, dark, 0, 0, 0, 1.15, 0.57, 1, random() * 3);
+  // Weathered slabs, with a split seam of gold running through the darker host rock.
+  for (let i = -1; i <= 1; i++) {
+    const h = (i ? 0.35 : 0.52) + random() * 0.14;
+    b.add(unit.rock, !gold && !i ? 0xb6c2cc : base, i * 0.26, h * 0.42, 0,
+      0.24, h * 0.58, 0.37, 0.15, 0.25, -0.32);
+    if (gold) {
+      b.add(unit.rock, 0xffbd1e, i * 0.24 + 0.06, h * 0.74, 0, 0.13, h * 0.36, 0.36, 0.12, 0.28, -0.32);
+      b.rock(0.13, 0xffdf55, i * 0.24 + 0.08, h * 0.91, random() * 0.3 - 0.15, 1, 0.8, 1, i);
+    }
   }
-  else b.rock(0.2, 0xb8bec6, 0.05, 0.3, -0.05, 1, 0.8, 1, random() * 3);
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6, r = 0.39 + random() * 0.12;
+    b.rock(0.055 + random() * 0.105, gold && i % 3 === 0 ? C.gold : i % 2 ? base : dark,
+      Math.cos(a) * r, 0, Math.sin(a) * r, 1, 0.8, 1, a);
+  }
   return b.geometry();
 }
 function berry(variant) {
   const random = rng(variant + 5), b = new B();
-  for (let i = 0; i < 8; i++) { // leafy mounds
-    b.rock(0.21, [0x4c6534, 0x647c3f, 0x3d562e][i % 3],
-      (random() - 0.5) * 0.55, 0.1 + random() * 0.16, (random() - 0.5) * 0.55, 1, 0.85, 1, random() * 6);
-  }
-  for (let i = 0; i < 12; i++) {
-    b.sph(0.035, i % 3 ? 0x8f2630 : 0xb94036, (random() - 0.5) * 0.6, 0.25 + random() * 0.2, (random() - 0.5) * 0.6);
+  b.rock(0.39, 0x22452d, 0, 0, 0, 1.1, 0.7, 1);
+  // Grow the fruit on the exposed face of each leafy branch so it stays visible from above.
+  for (let i = 0; i < 7; i++) {
+    const a = i * Math.PI / 3 + random() * 0.32, r = i === 6 ? 0 : 0.23 + random() * 0.09;
+    const y = (r ? 0.21 : 0.41) + random() * 0.12;
+    const x = Math.sin(a) * r, z = Math.cos(a) * r;
+    b.add(unit.rock, i % 2 ? 0x39733c : 0x508533, x, y, z, 0.24, 0.2, 0.25, 0, a);
+    for (const side of [-1, 1]) {
+      const dir = a + side;
+      b.add(LEAF_CLUSTER, i % 2 ? 0x8eae43 : 0x77a638, x + Math.sin(dir) * 0.15, y + 0.13, z + Math.cos(dir) * 0.15,
+        0.075, 0.055, 0.16, 0, dir);
+    }
+    for (let j = -1; j <= 1; j++) {
+      const dir = a + j * 0.85, d = j ? 0.12 : 0.19, size = 0.048 + random() * 0.029;
+      b.add(LEAF_CLUSTER, j ? 0xeb3530 : 0xac142b, x + Math.sin(dir) * d, y + (j ? 0.17 : 0.1),
+        z + Math.cos(dir) * d, size, size * 1.1, size, 0, dir);
+    }
   }
   return b.geometry();
 }

@@ -2,7 +2,7 @@
 // patch of wild grain and a sparring ground.
 import * as THREE from 'three';
 import { B, C, unit } from '../builder.js';
-import { P, flag, firePit, stick, lerp, hash } from './kit.js';
+import { P, flag, firePit, stick, lerp, hash, sack, CYL6 } from './kit.js';
 
 // Unit-tall shapes centred on the origin along +y, for stick(): a sheaf (narrow at the base), a club (thick at the
 // head), a grain stalk and a spear point.
@@ -29,19 +29,72 @@ export function house(ctx) {
   return 1.61;
 }
 
+// Overlapping courses of thatch, with a dark cut edge and straw bundles following the roof pitch.
+function roundThatch(b) {
+  for (let row = 0; row < 4; row++) {
+    const y = 0.8 + row * 0.32, r = 1.32 - row * 0.31, top = r - 0.39;
+    b.cylT(r, r - 0.04, 0.065, 0x80512b, 0, y - 0.065, 0, 16);
+    b.cylT(Math.max(0.04, top), r, 0.36, row % 2 ? C.thatch : 0xb98a3c, 0, y, 0, 16);
+    const n = 64 - row * 12;
+    for (let i = 0; i < n; i++) {
+      const a = (i + row * 0.32) * Math.PI * 2 / n, x = Math.sin(a), z = Math.cos(a);
+      const end = r + hash(i, row) * 0.07;
+      stick(b, 0.047, [STRAW, C.thatchD, C.thatch, C.hay][i % 4], [end * x, y - 0.065 * hash(row, i), end * z],
+        [(r - 0.32) * x, y + 0.3, (r - 0.32) * z], STALK);
+    }
+  }
+}
+
+// A folded, fork-tailed standard with a pale stripe. All cloth segments share the flag pivot.
+function standard(ctx) {
+  const cloth = new B();
+  const edge = z => 0.065 * Math.sin(z * 8);
+  for (let i = 0; i < 10; i++) {
+    const z = i * 0.08, x0 = edge(z), x1 = edge(z + 0.08);
+    const gap = Math.max(0, i - 6) * 0.045, h = 0.2 - gap / 2;
+    for (const side of [-1, 1]) {
+      const y = 0.2 + side * (h + gap) / 2 - h / 2;
+      cloth.box(0.022, h, Math.hypot(x1 - x0, 0.08) + 0.004, i === 2 ? P.bone : ctx.t,
+        (x0 + x1) / 2, y, z + 0.04, 0, Math.atan2(x1 - x0, 0.08));
+    }
+  }
+  ctx.mast.cyl(0.028, 0.96, C.woodD, 0, 2, 0).sph(0.056, P.bone, 0, 2.96, 0);
+  ctx.extra.flag = cloth.geometry();
+  ctx.extra.flagAt = [0, 2.48, 0];
+}
+
 // Town Center: the chieftain's round hut of wattle and thatch with a bone-framed door, a totem, a fire, hide-drying
-// racks and scattered bones.
+// racks and stacked logs.
 export function town_center(ctx) {
-  const { b } = ctx;
+  const { b, t } = ctx;
   b.cyl(1.32, 0.08, P.dirt);
-  b.cylT(0.95, 1.0, 0.72, P.wattle, 0, 0.08, 0, 12).cone(1.28, 1.35, C.thatch, 0, 0.74, 0, 12); // walls and roof
-  b.cylT(0.86, 0.9, 0.07, C.thatchD, 0, 1.06, 0, 12).cyl(0.09, 0.14, C.dark, 0, 2.03, 0); // a thatch course, smoke hole
-  b.box(0.4, 0.52, 0.12, C.dark, 0, 0.08, 0.95).add(unit.tor, P.bone, -0.02, 0.48, 1.02, 0.34, 0.36, 0.34); // the door
+  for (let i = 0; i < 28; i++) {
+    const a = i * Math.PI / 14;
+    b.rock(0.13, i % 3 ? 0x89765e : 0x73614e, 1.25 * Math.sin(a), 0, 1.25 * Math.cos(a), 1.3, 0.63, 0.88, a);
+  }
+  b.cylT(0.95, 1.0, 0.72, P.wattle, 0, 0.08, 0, 12);
+  b.cylT(0.995, 1.01, 0.14, t, 0, 0.24, 0, 12);
+  for (let i = 1; i < 12; i++) {
+    const a = i * Math.PI / 6;
+    b.cylT(0.052, 0.07, 0.7, C.woodD, Math.sin(a), 0.08, Math.cos(a), 6);
+  }
+  roundThatch(b);
+  b.cyl(0.13, 0.14, C.dark, 0, 2.03, 0);
+  b.box(0.4, 0.52, 0.12, C.dark, 0, 0.08, 0.95);
+  for (const side of [-1, 1]) b.cyl(0.046, 0.64, C.wood, side * 0.24, 0.08, 1.04);
+  b.add(unit.tor, P.bone, 0, 0.46, 1.08, 0.25, 0.23, 0.25);
+  b.box(0.54, 0.07, 0.38, 0x9b896d, 0, 0.08, 1.17);
+  for (let i = 0; i < 3; i++) {
+    const x = i === 2 ? 1.19 : 1.1 + i * 0.18, y = i === 2 ? 0.32 : 0.17;
+    stick(b, 0.09, C.woodD, [x, y, -0.17], [x, y, 0.36], CYL6);
+    stick(b, 0.069, P.hide, [x, y, 0.36], [x, y, 0.37], CYL6);
+  }
+  sack(b, 0.48, 0.1, 1.06, 0.13);
   totem(ctx, -1.0, 0.8);
-  firePit(ctx, 0.95, 0.85);
+  ctx.extra.hearth = [1.08, 1.01];
+  firePit(ctx, ...ctx.extra.hearth);
   for (const [x, z] of [[1.0, -0.6], [0.6, -1.05]]) dryingRack(b, x, z);
-  for (const [x, z, turn] of [[-0.6, -1.1, 0.4], [0.2, 1.2, 1.2]]) b.box(0.28, 0.04, 0.05, P.bone, x, 0.08, z, 0, turn);
-  flag(ctx, 0, 2.0, 0);
+  standard(ctx);
   return 2.17;
 }
 // Totem: carved post with a team-coloured band, bone eyes and outstretched arms.

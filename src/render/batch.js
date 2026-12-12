@@ -13,12 +13,17 @@ function shownWithin(part, group) {
 
 // A batch copy of cached model geometry: shares its arrays, adds the cosmetic flag. Never modifies the cached
 // geometry or its pinned bounds.
-function batchCopy(geometry, animated, vertexCount) {
+function batchCopy(geometry, variant, vertexCount) {
   const copy = new THREE.BufferGeometry();
   for (const [name, attribute] of Object.entries(geometry.attributes)) copy.setAttribute(name, attribute);
   copy.setIndex(geometry.index);
-  copy.setAttribute('cosmetic', new THREE.Float32BufferAttribute(new Float32Array(vertexCount).fill(animated ? 1 : 0), 1));
-  if (animated) {
+  copy.setAttribute('cosmetic', new THREE.Float32BufferAttribute(new Float32Array(vertexCount).fill(variant), 1));
+  if (variant === 2) {
+    // Wind moves foliage by at most 5.2% of its height. Keep forest culling tight.
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+    copy.boundingSphere = geometry.boundingSphere.clone();
+    copy.boundingSphere.radius += 0.053 * (Math.abs(copy.boundingSphere.center.y) + copy.boundingSphere.radius);
+  } else if (variant === 1) {
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     // Rotations are about the part origin. Smoke grows to 1.4x and rises by 0.9;
     // bobbing can add 0.055. This conservative sphere covers every cosmetic mode.
@@ -49,18 +54,20 @@ export function createModelBatch(material) {
   mesh.customDepthMaterial = cosmetics.patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
+  // Solid parts write depth. Skip per-camera distance sorting but keep per-part frustum culling.
+  mesh.sortObjects = false;
   const geometryIds = new Map(), entries = new Map(), dirtyIds = new Set();
   let uploadedTexture = null;
 
-  // One batch geometry per cached model geometry and variant (static, or animated by the cosmetics shader).
-  function geometryId(geometry, animated) {
+  // The shader reads 0 for static parts, 1 for per-instance motion, 2 for wind (no texture fetch).
+  function geometryId(geometry, motion) {
     let ids = geometryIds.get(geometry);
     if (!ids) geometryIds.set(geometry, ids = []);
-    const variant = animated ? 1 : 0;
+    const variant = motion?.wind ? 2 : motion ? 1 : 0;
     if (ids[variant] !== undefined) return ids[variant];
     const need = geometry.attributes.position.count;
     reserveVertices(need);
-    const copy = batchCopy(geometry, animated, need);
+    const copy = batchCopy(geometry, variant, need);
     ids[variant] = mesh.addGeometry(copy);
     copy.dispose();
     return ids[variant];
@@ -101,7 +108,7 @@ export function createModelBatch(material) {
           instanceCapacity *= 2; mesh.setInstanceCount(instanceCapacity); cosmetics.resize(instanceCapacity);
         }
         part.layers.set(PROXY_LAYER);
-        const id = mesh.addInstance(geometryId(part.geometry, !!part.userData.cosmetic));
+        const id = mesh.addInstance(geometryId(part.geometry, part.userData.cosmetic));
         cosmetics.set(id, part.userData.cosmetic);
         parts.push({ part, id, world: null });
       });

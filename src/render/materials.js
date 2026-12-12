@@ -18,37 +18,55 @@ export function surfaceKind(color) {
   return WOOD.has(color) ? 1 : STONE.has(color) ? 2 : WALL.has(color) ? 3 : METAL.has(color) ? 4 : GLOW.has(color) ? 5 : 0;
 }
 
+// A shared 32 KiB volume before mipmaps. Hardware interpolates the grain and filters it
+// as the camera pulls back, in place of hashing eight corners for every noise sample.
+const NOISE_SIDE = 32;
+function noiseVolume() {
+  const data = new Uint8Array(NOISE_SIDE ** 3);
+  let seed = 9127;
+  for (let i = 0; i < data.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    data[i] = seed >>> 24;
+  }
+  const texture = new THREE.Data3DTexture(data, NOISE_SIDE, NOISE_SIDE, NOISE_SIDE);
+  texture.format = THREE.RedFormat;
+  texture.wrapS = texture.wrapT = texture.wrapR = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter; texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true; texture.needsUpdate = true;
+  return texture;
+}
+const grainMap = noiseVolume();
+
 export function createModelMaterial() {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
   material.userData.shared = true;
   material.onBeforeCompile = shader => {
     shader.uniforms.glowEmit = glow.emit; shader.uniforms.glowLit = glow.lit;
+    shader.uniforms.grainMap = { value: grainMap };
     shader.vertexShader = `attribute float surface; varying float vSurface; varying vec3 vSurfacePosition;\n${shader.vertexShader}`
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurface = surface; vSurfacePosition = position;');
     shader.fragmentShader = `varying float vSurface; varying vec3 vSurfacePosition; uniform float glowEmit, glowLit;
-      float surfaceNoise(vec3 p) {
-        vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        float n = dot(i, vec3(1.0, 57.0, 113.0));
-        vec4 a = fract(sin(vec4(n, n+1.0, n+57.0, n+58.0)) * 43758.5453);
-        vec4 b = fract(sin(vec4(n+113.0, n+114.0, n+170.0, n+171.0)) * 43758.5453);
-        return mix(mix(mix(a.x,a.y,f.x),mix(a.z,a.w,f.x),f.y),
-                   mix(mix(b.x,b.y,f.x),mix(b.z,b.w,f.x),f.y),f.z);
-      }
+      uniform highp sampler3D grainMap;
+      float surfaceNoise(vec3 p) { return texture(grainMap, p / ${NOISE_SIDE.toFixed(1)}).r; }
       ${shader.fragmentShader}`;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      float patina = surfaceNoise(vSurfacePosition * 19.0);
+      float patina = surfaceNoise(vSurfacePosition * 15.0);
       float relief = 0.0;
-      if (vSurface > 0.5 && vSurface < 1.5) {
-        float grain = sin(vSurfacePosition.y * 5.0 + surfaceNoise(vSurfacePosition * vec3(18.0, 1.8, 18.0)) * 18.0);
-        diffuseColor.rgb *= 0.82 + 0.18 * patina + 0.12 * grain;
+      if (vSurface < 0.5) {
+        diffuseColor.rgb *= 0.82 + 0.36 * patina;
+      } else if (vSurface < 1.5) {
+        float grain = surfaceNoise(vSurfacePosition * vec3(36.0, 2.2, 36.0));
+        diffuseColor.rgb *= 0.52 + 0.22 * patina + 0.68 * grain;
         relief = grain * 0.003;
-      } else if (vSurface < 3.5 && vSurface > 1.5) {
-        diffuseColor.rgb *= 0.87 + 0.22 * patina;
+      } else if (vSurface < 3.5) {
+        diffuseColor.rgb *= 0.78 + 0.42 * patina;
         relief = patina * 0.012;
         if (vSurface < 2.5) {
-          float course = abs(fract(vSurfacePosition.y * 6.0) - 0.5);
-          float joint = smoothstep(0.455, 0.485, course);
-          diffuseColor.rgb *= 1.0 - joint * 0.18;
+          float row = vSurfacePosition.y * 5.0;
+          float col = (vSurfacePosition.x + vSurfacePosition.z) * 2.6 + floor(row) * 0.5;
+          vec2 seams = abs(fract(vec2(col, row)) - 0.5);
+          float joint = smoothstep(0.43, 0.49, max(seams.x, seams.y));
+          diffuseColor.rgb *= 1.0 - joint * 0.32;
           relief -= joint * 0.008;
         }
       } else if (vSurface > 3.5 && vSurface < 4.5) { diffuseColor.rgb *= 0.93 + 0.10 * patina; }
@@ -68,6 +86,6 @@ export function createModelMaterial() {
       normal = normalize(abs(determinant) * normal - sign(determinant) * (dFdx(relief) * rx + dFdy(relief) * ry));
     `);
   };
-  material.customProgramCacheKey = () => 'ancient-surfaces-v2';
+  material.customProgramCacheKey = () => 'ancient-surfaces-v3';
   return material;
 }

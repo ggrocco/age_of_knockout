@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 // Shader motion modes (cosmeticMatrix in GLSL below): 1 spin, 2 sway, 3 float, 4 rising smoke, 5 a fish's leap,
-// 6 a spreading ripple; any part can also bob. Leap and ripple use `axis` for the share of each cycle they show.
+// 6 a spreading ripple. Leap and ripple use `axis` for the share of each cycle they show.
 const SPIN = 1, SWAY = 2, FLOAT = 3, SMOKE = 4, LEAP = 5, RIPPLE = 6, AXIS_INDEX = { x: 0, y: 1, z: 2 };
 // A leap every ~2.9 s: airborne for 30% of it; a ripple spreads where it leaves the water and where it lands.
 const LEAP_SPEED = 0.35, LEAP_SHARE = 0.3;
@@ -26,6 +26,8 @@ export function prepareCosmetics(group, entity) {
     for (const puff of anim.smoke ?? []) markMotion(puff.p, { mode: SMOKE, speed: 0.35, phase: puff.phase });
   } else if (anim.type === 'ship') {
     markMotion(anim.body, { bob: 0.025, bobPhase: entity.id });
+  } else if (anim.type === 'res' && (entity.type === 'tree' || entity.type === 'berry')) {
+    markMotion(anim.mesh, { wind: true });
   } else if (anim.fish) {
     const { rings, leaper, ripples } = anim.fish, phase = entity.id * 0.618 % 1;
     for (const ring of rings) markMotion(ring.p, { mode: SPIN, axis: 1, speed: ring.speed });
@@ -68,7 +70,7 @@ export function createCosmetics(capacity) {
             if (cosmetic > 0.5) batchingMatrix = cosmeticMatrix(batchingMatrix, getIndirectIndex(gl_DrawID));
           #endif`);
       };
-      material.customProgramCacheKey = () => `${key}-cosmetics-v2`;
+      material.customProgramCacheKey = () => `${key}-cosmetics-v3`;
       return material;
     },
     dispose() { texture.dispose(); },
@@ -82,6 +84,14 @@ attribute float cosmetic;
 uniform float cosmeticTime;
 uniform highp sampler2D cosmeticData;
 mat4 cosmeticMatrix(mat4 base, float instanceId) {
+  if (cosmetic > 1.5) {
+    // Match the grass wave in world space. Bend the vertical axis so the roots stay planted
+    // regardless of the model's random heading or how much has been harvested.
+    float phase = dot(base[3].xz, vec2(0.8, 0.5));
+    float bend = sin(cosmeticTime * 1.7 + phase) + 0.35 * sin(cosmeticTime * 2.9 + phase * 0.4);
+    base[1].xz += vec2(1.0, 0.45) * (base[1].y * bend * 0.035);
+    return base;
+  }
   int j = int(instanceId) * 2;
   vec4 a = texelFetch(cosmeticData, ivec2(j % 64, j / 64), 0);
   vec4 b = texelFetch(cosmeticData, ivec2((j + 1) % 64, (j + 1) / 64), 0);

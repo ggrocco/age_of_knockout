@@ -6,6 +6,57 @@ import { createContactShadows } from '../src/render/contact-shadows.js';
 import { buildModel, animate, MODEL_MATERIAL } from '../src/render/models.js';
 import { prepareCosmetics } from '../src/render/cosmetics.js';
 import { bakeTerrain } from '../src/render/terrain-bake.js';
+import { shoreDistances } from '../src/render/terrain.js';
+import { createGrass } from '../src/render/grass.js';
+
+test('rushes and flowers stay in one seeded grass draw within the preset budget', () => {
+  const size = 32, tiles = new Uint8Array(size * size);
+  for (let i = 0; i < size; i++) tiles[i * size + 8] = 1;
+  const game = { seed: 1, map: { size, tiles, starts: [] } };
+  const a = createGrass(game, null, 500), b = createGrass(game, null, 500);
+  assert.deepEqual(a.mesh.instanceMatrix.array, b.mesh.instanceMatrix.array);
+  const { bloom, position } = a.mesh.geometry.attributes;
+  assert.equal(bloom.count, 500);
+  assert.ok(bloom.array.some(v => v < 0) && bloom.array.some(v => v > 0));
+  assert.ok(position.count / 3 <= 15, 'stay within the original triangle budget');
+  a.setCount(100);
+  assert.equal(a.mesh.count, 100);
+  a.setCount(1000);
+  assert.equal(a.mesh.count, 500);
+  for (const { mesh } of [a, b]) {
+    mesh.dispose(); mesh.geometry.dispose(); mesh.material.dispose();
+  }
+});
+
+test('the waterline separates wet and dry tiles, including fords, without a bank at the map edge', () => {
+  const tiles = Uint8Array.from([0, 4, 1, 2, 4, 1, 3, 4, 1]);
+  const shore = shoreDistances(3, tiles);
+  assert.deepEqual([...shore], [-0.5, 0.5, 1.5, -0.5, 0.5, 1.5, -0.5, 0.5, 1.5]);
+  tiles[3] = tiles[6] = 0;
+  assert.deepEqual(shoreDistances(3, tiles), shore, 'ore depletion leaves the bank intact');
+  assert.ok(shoreDistances(3, tiles.fill(1)).every(d => d === 4));
+});
+
+test('foliage bends on the GPU while picking and depletion keep their own transforms', () => {
+  const batch = createModelBatch(MODEL_MATERIAL);
+  for (const type of ['tree', 'berry', 'stone', 'gold']) {
+    const e = { kind: 'resource', type, id: 2, amount: 100 };
+    const { root, anim } = buildModel(e), g = new THREE.Group();
+    g.add(root); g.userData.anim = anim;
+    prepareCosmetics(g, e); animate(g, e, 0, false); g.updateMatrixWorld(true);
+    assert.equal(!!anim.mesh.userData.cosmetic?.wind, type === 'tree' || type === 'berry');
+    const full = anim.mesh.scale.y;
+    batch.add(g); batch.update(g); batch.flush(0);
+    batch.flush(1);
+    assert.equal(batch.update(g), 0);
+    assert.equal(anim.mesh.scale.y, full);
+    e.amount = 5; animate(g, e, 2, false); g.updateMatrixWorld(true);
+    assert.ok(anim.mesh.scale.y < full);
+    assert.equal(batch.update(g), 1);
+    batch.remove(g);
+  }
+  batch.dispose();
+});
 
 const proxy = material => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.BoxGeometry(), material)); g.updateMatrixWorld(true); return g; };
 test('terrain refresh uploads current ore tiles, restores renderer state and releases its resources', () => {
@@ -22,6 +73,8 @@ test('terrain refresh uploads current ore tiles, restores renderer state and rel
   const tiles = Uint8Array.from([0, 1, 2, 3]), map = { size: 2, tiles, starts: [{ x: 0, y: 0 }, { x: 1, y: 1 }] };
   const target = bakeTerrain(renderer, map, 7, new Float32Array(4).fill(4), 4);
   const input = material.uniforms.terrainGrid.value;
+  assert.equal(material.defines.CAMP_COUNT, map.starts.length);
+  assert.deepEqual(material.uniforms.camps.value.map(v => v.toArray()), [[0.5, 0.5], [1.5, 1.5]]);
   assert.equal(input.image.data[8], 2); assert.equal(input.image.data[12], 3);
   tiles[2] = 0; target.refresh(1); target.refresh(1);
   assert.equal(draws, 2, 'unchanged terrain versions do not redraw');
