@@ -3,6 +3,7 @@ import * as THREE from 'three';
 // Heights belong to tile corners. Keep the land gentle enough that the fixed camera can
 // always see the ground behind a ridge, and the coast flat across the moving foam line.
 const PEAK = 2.4;
+const HEIGHT_SCALE = 0.65;
 export function createElevation({ size, starts, tiles }, seed) {
   const side = size + 1, heights = new Float32Array(side * side);
   const angle = (Math.imul(seed, 2654435761) >>> 0) * (Math.PI / 2147483648);
@@ -40,8 +41,8 @@ export function createElevation({ size, starts, tiles }, seed) {
       }
     }
   }
-  // Lower the foot of each slope to leave room for ripples on the dry side of the waterline.
-  for (let i = 0; i < heights.length; i++) heights[i] = Math.max(0, heights[i] - 0.32);
+  // Scale after leaving room for shore ripples so gentler hills keep the same footprint.
+  for (let i = 0; i < heights.length; i++) heights[i] = Math.max(0, heights[i] - 0.32) * HEIGHT_SCALE;
 
   // Match PlaneGeometry's two triangles exactly, including at the outer edge.
   function heightAt(x, z) {

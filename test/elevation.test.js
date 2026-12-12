@@ -12,7 +12,8 @@ test('seeded hills respect map symmetry, level starting towns, water and walkabl
     const { heights, foundation } = createElevation(map, seed);
     assert.deepEqual(heights, createElevation(map, seed).heights);
     assert.notDeepEqual(heights, createElevation(map, seed + 1).heights);
-    assert.ok(Math.max(...heights) > 1);
+    const peak = Math.max(...heights);
+    assert.ok(peak > 1 && peak < 1.36);
     for (const start of map.starts) {
       assert.deepEqual(foundation(start.x - 1, start.y - 1, 3), { high: 0, depth: 0 });
     }
@@ -20,8 +21,8 @@ test('seeded hills respect map symmetry, level starting towns, water and walkabl
       const x = i % side, z = Math.floor(i / side);
       assert.ok(Math.abs(heights[i] - heights[heights.length - 1 - i]) < 1e-6);
       if (x === size || z === size) continue;
-      assert.ok(Math.abs(heights[i] - heights[i + 1]) < 0.321);
-      assert.ok(Math.abs(heights[i] - heights[i + side]) < 0.321);
+      assert.ok(Math.abs(heights[i] - heights[i + 1]) < 0.209);
+      assert.ok(Math.abs(heights[i] - heights[i + side]) < 0.209);
       const tile = tiles[z * size + x];
       if (tile === 1 || tile === 4) assert.equal(foundation(x, z, 1).high, 0);
     }
