@@ -669,8 +669,11 @@ const menuHtml = () => `<div class="card menu">
   <section class="quick-row" aria-labelledby="quick-title"><h3 class="panel-title" id="quick-title">Quick match <small>one game of a single round type</small></h3>
     <div class="quick-grid">${quickButtonsHtml()}</div></section>
   <details class="controls"><summary>Controls</summary>${TOUCH ? TOUCH_KEYS : DESKTOP_KEYS}</details>
-  <footer class="project"><a class="repo" href="${REPO_URL}" target="_blank" rel="noopener">${GITHUB_ICON}<span>View on GitHub</span></a>
-  ${playCounts.available ? '<button class="btn" id="stats-settings">Usage stats</button>' : ''}
+  <footer class="project">
+  <div class="project-actions">
+    <a class="repo" href="${REPO_URL}" target="_blank" rel="noopener">${GITHUB_ICON}<span>View on GitHub</span></a>
+    ${playCounts.available ? '<button class="btn" id="stats-settings">Usage stats</button>' : ''}
+  </div>
   <h3>Contributing</h3>
   <p>Issues, ideas and pull requests are welcome and much appreciated! Age of Knockout is a one-person project made just for fun, so please expect slow replies and reviews.</p></footer></div>`;
 
