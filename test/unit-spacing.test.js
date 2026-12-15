@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../src/sim/game.js';
+import { distPoint } from '../src/sim/util.js';
 import { roundById } from '../src/rounds/index.js';
 import { unitSpacing } from '../src/render/unit-spacing.js';
 
@@ -31,12 +32,25 @@ test('villagers stay separated along a shared path and while working the same be
     .sort((a, b) => distance(a, units[0]) - distance(b, units[0]))[0];
   assert.ok(game.command(0, { type: 'gather', ids: units.map(u => u.id), resourceId: berry.id }).ok);
   let spots = unitSpacing(game, units);
-  for (let t = 0; t < 100; t++) {
+  // The return path after dropping food approaches from beside another bush.
+  let dropped = false, returned = false;
+  for (let t = 0; t < 450; t++) {
     game.tick();
     spots = unitSpacing(game, units, spots);
     checkGaps(spots, 0.9);
+    for (const unit of units) {
+      const spot = spots.get(unit.id);
+      if (unit.order.phase === 'work') {
+        assert.ok(distance(spot, berry) < 0.9, 'basket can reach the bush');
+        assert.equal(game.occAt(Math.floor(spot.x), Math.floor(spot.y)), 0);
+        if (dropped) returned = true;
+      } else {
+        if (unit.order.phase === 'drop') dropped = true;
+        assert.ok(!spot.work);
+      }
+    }
   }
-  assert.ok(units.every(u => u.order.phase === 'work'));
+  assert.ok(returned);
 });
 
 test('nearby units of either team spread apart and return to their positions once alone', () => {
@@ -62,4 +76,31 @@ test('a crowd stays close to its actual tile, out of buildings and on its own si
       assert.equal(spot.x >= 5, naval);
     }
   }
+});
+
+test('arrivals and passers-by leave villagers at the edge of their work site', () => {
+  const game = createGame();
+  const farm = game.addBuilding('farm', 0, 17, 27, true);
+  const workers = Array.from({ length: 3 }, () => game.spawnUnit('villager', 0, 16.2, 28));
+  for (const u of workers) u.order = { type: 'gather', res: farm.id, phase: 'work', kind: 'food' };
+  const first = workers[2];
+  const before = unitSpacing(game, [first]), place = before.get(first.id);
+  const walker = game.spawnUnit('clubman', 0, place.x, place.y);
+  const after = unitSpacing(game, [...workers, walker], before);
+  assert.equal(distance(place, after.get(first.id)), 0);
+  for (const worker of workers) assert.ok(distPoint(after.get(worker.id).x, after.get(worker.id).y, farm) < 0.5);
+  checkGaps(after, 0.9);
+});
+
+test('a builder only takes a work position once within reach and releases it when the job ends', () => {
+  const game = createGame();
+  const house = game.addBuilding('house', 0, 17, 27, false);
+  const worker = game.spawnUnit('villager', 0, 14.5, 28);
+  worker.order = { type: 'build', target: house.id };
+  const spot = () => unitSpacing(game, [worker]).get(worker.id);
+  assert.equal(distance(spot(), worker), 0);
+  worker.x = 16.1;
+  assert.equal(spot().work, house.id);
+  worker.order = { type: 'idle' };
+  assert.equal(distance(spot(), worker), 0);
 });
