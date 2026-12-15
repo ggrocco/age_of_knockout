@@ -588,6 +588,7 @@ export function createHud(ui) {
     return '<div class="card"><h2>Menu</h2><p class="menu-status">Game paused</p>'
       + `<button class="btn primary" data-menu="close">${icon('play')} Resume game</button>`
       + segHtml('menu-speed', 'Game speed', speeds)
+      + `<fieldset class="menu-set"><legend>Audio</legend>${ui.audio.controls()}</fieldset>`
       + segHtml('menu-quality', 'Graphics quality', qualities,
         'High adds richer lighting and grass. Ultra sharpens shadows and detail. Balanced uses less power.')
       + screenSetHtml()

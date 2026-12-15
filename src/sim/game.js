@@ -279,6 +279,7 @@ function addRemovalMethods(game, { n, occupancy, reserved, tilesOf, freeTileNear
   game.damage = (target, amount, attacker) => {
     if (target.dead || sheltered(target)) return;
     target.hp -= amount;
+    game.notify?.('damage', target.owner);
     if (target.hp <= 0) destroy(game, target, attacker);
   };
 }
@@ -433,6 +434,7 @@ function finishAgeUp(game, player) {
   player.ageUp = null;
   refreshDefences(game, player.id);
   refreshFarms(game, player.id);
+  game.notify?.('advance', player.id);
 }
 
 function snapshot(game) {
@@ -549,6 +551,7 @@ function advanceConstruction(game, building, rate) {
   building.hp = Math.max(building.hp, building.maxHp * Math.min(1, building.progress));
   if (building.progress < 1) return;
   building.constructed = true;
+  game.notify?.('completed', building.owner);
   building.hp = building.maxHp;
   building.progress = 1;
   if (opensFoundation(building.type)) game.occupyFoundation(building);
@@ -557,12 +560,14 @@ function advanceConstruction(game, building, rate) {
 function finishTraining(game, building) {
   const done = building.queue.shift(), spot = game.findSpawn(building, UNITS[done.unit].naval);
   game.spawnUnit(done.unit, building.owner, spot.x, spot.y);
+  game.notify?.('trained', building.owner);
 }
 
 function finishResearch(game, building) {
   const tech = building.research.tech;
   building.research = null;
   game.completeTech(building.owner, tech);
+  game.notify?.('researched', building.owner);
 }
 
 // Villagers who stood repairing `building` this tick (units update first) put HP back as fast as they would build it, crew
