@@ -631,3 +631,8 @@ Terrain elevation (2026-12-11). Rolling hills are a visual feature of the Three.
 fixed grid of corner heights, independent of ore depletion and the simulation RNG. Town starts, water and fords
 remain level. Hillside buildings use stone retaining walls. Elevation confers no movement, vision or combat bonus
 and leaves the build rules and minimap grid unchanged.
+
+Unit spacing (2026-12-15). The view spreads visible units that share a spawn, job or path and keeps their
+selection rings, health bars, carried relics and picking aligned. The sim still allows shared positions, so
+pathfinding, gathering rates, combat ranges and bot decisions are unchanged. Display offsets stop at 1.8 tiles
+and respect obstacles and shorelines. Large crowds and narrow passages can still show some overlap.

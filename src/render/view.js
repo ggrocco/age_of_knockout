@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BUILDINGS } from '../data/buildings.js';
 import { buildModel, animate, unitEra, TEAM, MODEL_MATERIAL } from './models.js';
 import { setGlowBloom } from './materials.js';
-import { createModelBatch, PROXY_LAYER } from './batch.js';
+import { createModelBatch, PROXY_LAYER, shownWithin } from './batch.js';
 import { prepareCosmetics } from './cosmetics.js';
 import { createContactShadows } from './contact-shadows.js';
 import { B, cached, mesh } from './builder.js';
@@ -10,6 +10,7 @@ import { createTerrain } from './terrain.js';
 import { QUALITY, readQuality, saveQuality, validQuality, renderPixelRatio } from './quality.js';
 import { viewHalfHeight } from './camera-fit.js';
 import { createSkyLighting, createLightingEffects } from './lighting.js';
+import { unitSpacing } from './unit-spacing.js';
 import { createParticles } from './particles.js';
 
 let sessionQuality = null;
@@ -153,22 +154,24 @@ const worldPos = e => e.kind === 'building'
   : [e.x, e.kind === 'relic' ? (e.holder !== null ? 1.35 : 0.2) : 0, e.y];
 
 // The heading an idle unit turns to: its order's target or resource, else null (keep facing).
-function idleFacing(game, e) {
+function idleFacing(game, e, spots) {
   const order = e.order;
   const target = order.target !== undefined ? game.entities.get(order.target)
     : order.res !== undefined ? game.entities.get(order.res) : null;
   if (!target) return null;
-  const targetX = target.kind === 'building' ? target.x + target.size / 2 : target.x;
-  const targetY = target.kind === 'building' ? target.y + target.size / 2 : target.y;
-  return Math.atan2(targetX - e.x, targetY - e.y);
+  const from = spots.get(e.id), to = spots.get(target.id) ?? target;
+  const targetX = target.kind === 'building' ? target.x + target.size / 2 : to.x;
+  const targetY = target.kind === 'building' ? target.y + target.size / 2 : to.y;
+  return Math.atan2(targetX - from.x, targetY - from.y);
 }
 
-// Glides a unit towards its sim position (blend k) and turns it to face where it goes; returns whether it moves.
-function moveUnitGroup(game, group, e, x, z, blend, dt) {
+// Glides a unit towards its spaced position (blend k) and turns it to face where it goes; returns whether it moves.
+function moveUnitGroup(game, group, e, spots, blend, dt) {
+  const { x, y: z } = spots.get(e.id);
   group.position.x += (x - group.position.x) * blend;
   group.position.z += (z - group.position.z) * blend;
   const dx = x - group.position.x, dz = z - group.position.z, moving = Math.hypot(dx, dz) > 0.03;
-  const face = moving ? Math.atan2(dx, dz) : idleFacing(game, e);
+  const face = moving ? Math.atan2(dx, dz) : idleFacing(game, e, spots);
   if (face !== null) {
     let turn = face - group.rotation.y;
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
@@ -377,6 +380,7 @@ export function createView(container, game) {
     background.scale.set(1, 0.14, 1);
     background.raycast = fill.raycast = noRaycast;
     bar.add(background, fill);
+    if (e.kind === 'unit') bar.scale.x = 0.7; // leave a gap between neighbouring units’ bars
     effects.invalidate();
     bar.position.y = e.kind === 'building' ? (e.type === 'farm' ? 0.8 : e.type === 'house' ? 1.8 : 2.6) : 1.5;
     group.add(bar);
@@ -418,7 +422,7 @@ export function createView(container, game) {
     // so keep them out of the scene's per-frame hierarchy walk.
     if (e.kind !== 'resource') { scene.add(group); activeGroups.add(group); }
     view.pickables.push(group);
-    group.position.set(...worldPos(e));
+    group.position.set(...worldPos(spots.get(e.id) ?? e));
     group.position.y += group.userData.floor ?? heightAt(group.position.x, group.position.z);
     effects.invalidate();
     return group;
@@ -446,6 +450,7 @@ export function createView(container, game) {
     }
   }
   const seen = new Set();
+  let spots = new Map();
   let syncStamp = -1;
   view.selection = new Set();
   view.sync = (force = false) => {
@@ -456,6 +461,7 @@ export function createView(container, game) {
     const list = view.spectating
       ? [...game.entities.values()].filter(e => !e.aboard && !e.garrisonedIn)
       : [...game.visibleEntities(0), ...game.knownResources(0)];
+    spots = unitSpacing(game, list.filter(e => e.kind === 'unit'), spots);
     for (const e of list) {
       seen.add(e.id);
       syncEntity(e, force);
@@ -476,10 +482,12 @@ export function createView(container, game) {
     if (e.kind === 'building' && data.stateStamp === game.time && data.selected === selected && !(data.pop > 0)
       && !(data.anim.dig && e.digging > 0)) return false;
     data.stateStamp = game.time; data.selected = selected;
-    const [x, y, z] = worldPos(e);
     let moving = false;
-    if (e.kind === 'unit') moving = moveUnitGroup(game, group, e, x, z, blend, dt);
-    else group.position.set(x, y, z);
+    if (e.kind === 'unit') moving = moveUnitGroup(game, group, e, spots, blend, dt);
+    else if (e.kind === 'relic' && view.groups.has(e.holder)) {
+      const carrier = view.groups.get(e.holder).position;
+      group.position.set(carrier.x, 1.35, carrier.z);
+    } else group.position.set(...worldPos(e));
     group.position.y += data.floor ?? heightAt(group.position.x, group.position.z);
     const unitOrBuilding = e.kind === 'unit' || e.kind === 'building';
     if (unitOrBuilding) updateHitPop(group, data, e, dt);
@@ -560,14 +568,20 @@ export function createView(container, game) {
     setRay(clientX, clientY);
     const hits = ray.intersectObjects(view.pickables, true);
     for (const hit of hits) {
-      const id = hit.object.userData.gid;
-      if (id !== undefined && view.groups.get(id)) return view.groups.get(id).userData.entity;
+      // Raycaster also hits hidden parts, including the scaffold around a completed Town Center.
+      const group = view.groups.get(hit.object.userData.gid);
+      if (group && shownWithin(hit.object, group)) return group.userData.entity;
     }
     return null;
   };
   view.pickGround = (clientX, clientY) => {
     setRay(clientX, clientY);
     return terrain.elevation.pick(ray.ray);
+  };
+  // Use the interpolated model for box selection and idle-worker focus, just like ray picking.
+  view.unitPosition = unit => {
+    const pos = view.groups.get(unit.id)?.position;
+    return pos ? { x: pos.x, y: pos.z } : unit;
   };
   view.project = (x, y) => {
     const projected = new THREE.Vector3(x, heightAt(x, y) + 0.4, y).project(camera), rect = renderer.domElement.getBoundingClientRect();
