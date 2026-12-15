@@ -292,10 +292,14 @@ map the opponent ferries its attack waves to your island and sends squads to fet
 
 ### Audio
 
-The original score, *River Song*, loops during matches and pauses with the game. A match opened from a
+The original score, *River Song (Reeds at Dawn)*, loops during matches and pauses with the game. A match opened from a
 direct link waits for a tap, click or keypress before playing audio. Switch **Music** and **Effects** independently
 under **Customize matches → Audio** or in **Settings** (the top-right menu on a phone). This browser remembers
 both choices. A low horn warns of attacks, and a fanfare marks a new age.
+
+The score pairs plucked strings and recorders with frame drum and darbuka. Instrument recordings come from
+the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) and
+[VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE), both released under CC0.
 
 ### Controls (desktop)
 
