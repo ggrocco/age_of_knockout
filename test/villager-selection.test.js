@@ -26,7 +26,7 @@ function setup(t, touch = true) {
   let target = null, ground = { x: 30, y: 30 };
   const commands = [];
   const ui = { game, touch, sel: new Set(), inspect: null, placing: null,
-    view: { pickEntity: () => target, pickGround: () => ground, project: (x, y) => ({ x, y }) },
+    view: { pickEntity: () => target, pickGround: () => ground, project: (x, y) => ({ x, y }), unitPosition: unit => unit },
     minimap: { toWorld: () => ground }, marker() {},
     stopPlacing() { ui.placing = null; },
     cmd(command) { commands.push(command); return game.command(0, command); },

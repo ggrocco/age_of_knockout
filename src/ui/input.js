@@ -104,7 +104,8 @@ export function createInput(ui) {
   const selectedBuilding = () => [...ui.sel].map(id => game().entities.get(id))
     .find(entity => entity && entity.kind === 'building' && entity.owner === 0) || null;
   const onScreen = unit => {
-    const point = ui.view.project(unit.x, unit.y), rect = viewportEl.getBoundingClientRect();
+    const { x, y } = ui.view.unitPosition(unit);
+    const point = ui.view.project(x, y), rect = viewportEl.getBoundingClientRect();
     return point.x > rect.left && point.x < rect.right && point.y > rect.top && point.y < rect.bottom;
   };
   // The top-left tile of the building being placed, centred on the ground under a screen point.
@@ -224,7 +225,7 @@ export function createInput(ui) {
   function boxPick(x0, y0, x1, y1) {
     const left = Math.min(x0, x1), right = Math.max(x0, x1), top = Math.min(y0, y1), bottom = Math.max(y0, y1);
     const inBox = entity => {
-      const centre = entity.kind === 'building' ? { x: entity.x + entity.size / 2, y: entity.y + entity.size / 2 } : entity;
+      const centre = entity.kind === 'building' ? { x: entity.x + entity.size / 2, y: entity.y + entity.size / 2 } : ui.view.unitPosition(entity);
       const point = ui.view.project(centre.x, centre.y);
       return point.x >= left && point.x <= right && point.y >= top && point.y <= bottom;
     };
@@ -281,7 +282,8 @@ export function createInput(ui) {
       ui.idleIdx = (ui.idleIdx || 0) % idle.length;
       const worker = idle[ui.idleIdx++];
       setSelection([worker.id]);
-      ui.view.centerOn(worker.x, worker.y);
+      const { x, y } = ui.view.unitPosition(worker);
+      ui.view.centerOn(x, y);
     },
     home() {
       const townCenter = [...game().buildings.values()].find(building => building.owner === 0 && building.type === 'town_center');

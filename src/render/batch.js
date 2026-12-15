@@ -5,7 +5,7 @@ import { createCosmetics } from './cosmetics.js';
 export const PROXY_LAYER = 1;
 
 // A batched part shows only while it and every ancestor up to its entity's group are visible.
-function shownWithin(part, group) {
+export function shownWithin(part, group) {
   let shown = group.visible;
   for (let node = part; shown && node !== group; node = node.parent) shown = node.visible;
   return shown;

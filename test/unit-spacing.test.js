@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame } from '../src/sim/game.js';
+import { roundById } from '../src/rounds/index.js';
+import { unitSpacing } from '../src/render/unit-spacing.js';
+
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function checkGaps(spots, minimum) {
+  for (const a of spots.values()) for (const b of spots.values()) {
+    if (a !== b) assert.ok(distance(a, b) >= minimum, 'neighbours have room to stand');
+  }
+}
+
+test('starting villagers and king stand apart without moving in the simulation or drifting at rest', () => {
+  const game = createGame({ seed: 1, rules: roundById('regicide') });
+  const units = [...game.units.values()].filter(u => u.owner === 0);
+  const before = game.snapshot();
+  const spots = unitSpacing(game, units);
+  assert.equal(spots.size, 4);
+  checkGaps(spots, 0.95);
+  assert.deepEqual(unitSpacing(game, units, spots), spots);
+  assert.deepEqual(unitSpacing(game, units.reverse()), spots);
+  assert.deepEqual(game.snapshot(), before);
+});
+
+test('villagers stay separated along a shared path and while working the same berry bush', () => {
+  const game = createGame({ seed: 1 });
+  const units = [...game.units.values()].filter(u => u.owner === 0);
+  const berry = [...game.resources.values()].filter(r => r.type === 'berry')
+    .sort((a, b) => distance(a, units[0]) - distance(b, units[0]))[0];
+  assert.ok(game.command(0, { type: 'gather', ids: units.map(u => u.id), resourceId: berry.id }).ok);
+  let spots = unitSpacing(game, units);
+  for (let t = 0; t < 100; t++) {
+    game.tick();
+    spots = unitSpacing(game, units, spots);
+    checkGaps(spots, 0.9);
+  }
+  assert.ok(units.every(u => u.order.phase === 'work'));
+});
+
+test('nearby units of either team spread apart and return to their positions once alone', () => {
+  const game = createGame();
+  const a = [...game.units.values()][0], b = game.spawnUnit('scout', 1, a.x + 0.1, a.y);
+  let spots = unitSpacing(game, [a, b]);
+  checkGaps(spots, 1.1);
+  for (let t = 0; t < 40; t++) spots = unitSpacing(game, [a], spots);
+  assert.equal(spots.size, 1);
+  assert.equal(distance(a, spots.get(a.id)), 0);
+});
+
+test('a crowd stays close to its actual tile, out of buildings and on its own side of a shoreline', () => {
+  const size = 10, tiles = new Uint8Array(size * size);
+  for (let i = 0; i < tiles.length; i++) if (i % size >= 5) tiles[i] = 1;
+  const game = { map: { size, tiles }, occAt: (x, y) => y === 4 };
+  for (const naval of [true, false]) {
+    const units = Array.from({ length: 12 }, (_, id) => ({ id, naval, x: naval ? 5.5 : 4.5, y: 5.5 }));
+    const spots = unitSpacing(game, units);
+    for (const spot of spots.values()) {
+      assert.ok(distance(spot.unit, spot) < 1.81);
+      assert.ok(spot.y >= 5);
+      assert.equal(spot.x >= 5, naval);
+    }
+  }
+});

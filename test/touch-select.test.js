@@ -30,7 +30,7 @@ function setup(t) {
   const game = createGame({ seed: 1 });
   const pans = [];
   const ui = { game, touch: true, sel: new Set(), inspect: null, placing: null, boxMode: false,
-    view: { pickEntity: () => null, pickGround: (x, y) => ({ x, y }), project: (x, y) => ({ x, y }),
+    view: { pickEntity: () => null, pickGround: (x, y) => ({ x, y }), project: (x, y) => ({ x, y }), unitPosition: unit => unit,
       pan: (dx, dy) => pans.push([dx, dy]), refreshCamera() {}, zoom: 1, setZoom(zoom) { this.zoom = zoom; } },
     minimap: { toWorld: () => ({ x: 0, y: 0 }) }, marker() {},
     stopPlacing() { ui.placing = null; },
@@ -189,4 +189,11 @@ test('no hold box while placing a building: the drag moves the ghost', t => {
   assert.equal(ui.sel.size, 0);
   assert.ok(ui.placeTile, 'the ghost followed the finger');
   assert.ok(soldiers.length);
+});
+
+test('a touch box selects the displayed model when several workers share the same coordinates', t => {
+  const { ui, villager, drag } = setup(t);
+  ui.view.unitPosition = unit => unit === villager ? { x: 120, y: 120 } : unit;
+  drag([110, 110], [130, 130], HOLD_MS);
+  assert.deepEqual([...ui.sel], [villager.id]);
 });
