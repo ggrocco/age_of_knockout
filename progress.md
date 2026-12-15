@@ -636,3 +636,10 @@ Unit spacing (2026-12-15). The view spreads visible units that share a spawn, jo
 selection rings, health bars, carried relics and picking aligned. The sim still allows shared positions, so
 pathfinding, gathering rates, combat ranges and bot decisions are unchanged. Display offsets stop at 1.8 tiles
 and respect obstacles and shorelines. Large crowds and narrow passages can still show some overlap.
+
+Villager work positions (2026-12-15). The walking formation left some workers swinging at empty ground.
+Gatherers now take places around a bush, tree or pile, or along a Farm or Mine. Builders and repairers use
+the same edge positions. Workers keep their places until the job changes, they go to drop off a load or the
+ground becomes blocked. A working villager can be drawn up to 2.4 tiles from its simulation position so it can
+reach around a crowded resource. Other units keep the 1.8-tile limit. If all nearby places are taken or blocked,
+extra villagers use normal crowd spacing. Gathering times, building rates and paths are unchanged.

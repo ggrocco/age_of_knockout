@@ -741,7 +741,7 @@ function animateHumanoid(a, e, t, moving) {
   else if (a.type === 'bike') { if (moving) for (const wheel of a.wheels) wheel.rotation.x = t * 16; }
   else { a.ride.position.y = 0.05 + Math.sin(t * 3 + e.id) * 0.04; a.ride.rotation.x = moving ? 0.08 : 0; }
   const order = e.order, attacking = order.type === 'attack' && e.cd > e.cooldown - 8;
-  const working = order.type === 'gather' && order.phase === 'work' || (order.type === 'build' || order.type === 'repair') && !moving;
+  const working = !moving && (order.type === 'gather' && order.phase === 'work' || order.type === 'build' || order.type === 'repair');
   if (a.armL) a.armL.rotation.x = moving ? -stride * 0.6 : 0.05 * Math.sin(t * 2 + e.id);
   if (a.armR) {
     if (attacking) a.armR.rotation.x = -1.7 + (e.cd - (e.cooldown - 8)) * -0.2;

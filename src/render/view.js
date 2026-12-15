@@ -167,7 +167,9 @@ function idleFacing(game, e, spots) {
 
 // Glides a unit towards its spaced position (blend k) and turns it to face where it goes; returns whether it moves.
 function moveUnitGroup(game, group, e, spots, blend, dt) {
-  const { x, y: z } = spots.get(e.id);
+  const { x, y: z, work } = spots.get(e.id);
+  // Walk the final steps into position before swinging a tool.
+  if (work) blend = Math.min(blend, dt * 4 / Math.max(0.01, Math.hypot(x - group.position.x, z - group.position.z)));
   group.position.x += (x - group.position.x) * blend;
   group.position.z += (z - group.position.z) * blend;
   const dx = x - group.position.x, dz = z - group.position.z, moving = Math.hypot(dx, dz) > 0.03;
