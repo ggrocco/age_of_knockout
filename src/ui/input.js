@@ -97,6 +97,7 @@ export function createInput(ui) {
   const setSelection = ids => {
     ui.sel.clear();
     for (const id of ids) ui.sel.add(id);
+    if (ids.length) ui.audio?.select(game().entities.get(ids[0]));
     ui.inspect = null;
   };
   // The building the Delete tile and key act on: the first own building in the selection, finished or not (same pick as the HUD).
@@ -156,7 +157,7 @@ export function createInput(ui) {
     const now = performance.now();
     if (additive) {
       if (ui.sel.has(entity.id)) ui.sel.delete(entity.id);
-      else ui.sel.add(entity.id);
+      else { ui.sel.add(entity.id); ui.audio?.select(entity); }
     } else if (entity.kind === 'unit' && now - lastClick.t < 350 && lastClick.id === entity.id) {
       const sameType = game().visibleEntities(0).filter(unit => unit.owner === 0 && unit.type === entity.type && onScreen(unit));
       setSelection(sameType.map(unit => unit.id));
@@ -234,8 +235,10 @@ export function createInput(ui) {
   }
   function boxSelect(x0, y0, x1, y1, additive) {
     const picked = boxPick(x0, y0, x1, y1);
-    if (additive) for (const entity of picked) ui.sel.add(entity.id);
-    else setSelection(picked.map(entity => entity.id));
+    if (additive) {
+      for (const entity of picked) ui.sel.add(entity.id);
+      if (picked.length) ui.audio?.select(picked[0]);
+    } else setSelection(picked.map(entity => entity.id));
   }
   // Phone: a box that catches none of the player's things leaves the selection alone (the panel's x deselects), so a
   // hold that was meant as a pan costs nothing. Box mode lasts one box: the next drag pans again.

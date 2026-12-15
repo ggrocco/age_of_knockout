@@ -45,6 +45,7 @@ any difference is a behaviour change.
 
 | Param | Effect |
 | --- | --- |
+| Audio (saved preference) | Independent Music and Effects switches in Customize matches and the in-game settings. Both default on. |
 | `?challenge=river-regicide` | Featured Regicide challenge with a fixed Rivers seed, Easy opponent and 25-minute deadline. Complete it by defeating the enemy king while yours survives. |
 | `?mode=kingdoms` | Standalone four-team Kingdom Conquest; `opp` sets all three opponents |
 | `?round=1..5` | Skip the menus, start that round as a quick match |

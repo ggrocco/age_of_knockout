@@ -290,6 +290,13 @@ at a time, land them in formation and go back for the rest until everyone is ove
 carried washes up on the nearest land. A relic carrier landed at home takes the relic on to a Town Center. On an island
 map the opponent ferries its attack waves to your island and sends squads to fetch the relics from the centre.
 
+### Audio
+
+The original score, *River Song*, loops during matches and pauses with the game. A match opened from a
+direct link waits for a tap, click or keypress before playing audio. Switch **Music** and **Effects** independently
+under **Customize matches → Audio** or in **Settings** (the top-right menu on a phone). This browser remembers
+both choices. A low horn warns of attacks, and a fanfare marks a new age.
+
 ### Controls (desktop)
 
 Left click / drag select (double-click: all of a type) · right click move / gather / build / repair / attack / fetch relic (with Fishing Ships selected, a right click on the water near a shoal fishes it) ·

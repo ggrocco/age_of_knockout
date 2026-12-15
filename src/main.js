@@ -9,6 +9,7 @@ import { createTournament, LEVELS, LEVEL_NAME } from './tournament/bracket.js';
 import { createAsyncSimulator } from './tournament/async-sim.js';
 import { createView } from './render/view.js';
 import { createMinimap } from './render/minimap.js';
+import { createAudio, orderCue } from './ui/audio.js';
 import { createHud, reasonText } from './ui/hud.js';
 import { createInput } from './ui/input.js';
 import { installTapActivation } from './ui/tap.js';
@@ -111,13 +112,16 @@ function nearestPlaceableTile(type, x, y) {
   return { x, y };
 }
 
+const audio = createAudio();
 const ui = app.ui = {
+  audio,
   touch: TOUCH, boxMode: false, placeTile: null, wallStart: null, wallEnd: null, game: null, view: null, minimap: null,
   sel: new Set(), inspect: null, placing: null, speed: +(params.get('speed') || 1), paused: false,
   // Every player command goes through here: a refusal is toasted, and the HUD and view refresh at once.
   cmd(command) {
     if (ui.spectating) return { ok: false, reason: 'defeated' };
     const result = ui.game.command(0, command);
+    audio.play(result.ok ? orderCue(command, ui.game.entities.get(command.resourceId)) : 'refused');
     if (!result.ok) hud.toast(reasonText(result.reason));
     hud.invalidate();
     ui.view?.sync(true);
@@ -127,6 +131,7 @@ const ui = app.ui = {
   setSpeed(speed) { ui.speed = speed; },
   togglePause() { if (!ui.defeatOpen) ui.paused = !ui.paused; },
   startPlacing(type) {
+    audio.play('click');
     ui.placing = type;
     ui.wallStart = ui.wallEnd = null;
     if (type === 'wall') {
@@ -162,6 +167,8 @@ function endMatch() {
   document.getElementById('pausemodal').classList.add('hidden');
   const match = app.match;
   if (!match) return;
+  audio.playing(false);
+  audio.stopEffects();
   hud.reset();
   cancelAnimationFrame(match.raf);
   match.ended = true;
@@ -249,6 +256,7 @@ function frame(match, now) {
     if (match.autoplay) enableSpectating(match);
     else if (!game.result) showConquered(match);
   }
+  audio.playing(!ui.paused && !game.result);
   if (!ui.paused) match.animT += dt; // the animation clock stops with the match, so working villagers freeze mid-swing
   input.update(dt);
   match.view.sync();
@@ -258,6 +266,9 @@ function frame(match, now) {
   if (game.result && !match.ended) {
     match.ended = true;
     match.playCounts.finish();
+    const { winner, reason } = game.result;
+    const won = winner === 0 && (!match.challenge || reason === 'regicide');
+    if (!ui.spectating) audio.play(winner === null ? 'bell' : won ? 'victory' : 'defeat');
     setTimeout(() => { if (app.match === match) showResult(match); }, AUTO ? 300 : 1200);
   }
 }
@@ -314,6 +325,9 @@ function startMatch({ roundId, seed, oppDiff, label, onEnd, minutes = timeLimit,
     hud.toast('Hardware acceleration looks off: enable it in your browser settings. Graphics set to Balanced.');
   }
   resetUiFor(game, view);
+  game.notify = audio.notify;
+  audio.playing(true);
+  audio.play('start');
   // Your opponents are the learned bot, paced against player 0; in autoplay the scripted bot stands in for you.
   const bots = difficulties.flatMap((diff, pid) => diff ? [Object.assign(makeBot(game, pid, diff), { pid })] : []);
   const diffs = difficulties;
@@ -440,6 +454,7 @@ function enableSpectating(match) {
 
 function showConquered(match) {
   hud.cancelDelete(); hud.closeMenu();
+  audio.play('defeat');
   ui.defeatOpen = true;
   ui.paused = true;
   ui.sel.clear(); ui.stopPlacing();
@@ -642,6 +657,7 @@ const menuHtml = () => `<div class="card menu">
     <div class="setting map-option"><span class="setting-name" id="map-label">Map</span>
       <div class="seg" role="group" aria-labelledby="map-label">${mapButtonsHtml()}</div>
       <p id="mapdesc">${MAP_DESC[mapType]}</p></div>
+    <div class="setting"><span class="setting-name">Audio</span>${audio.controls()}</div>
     <div class="setting time-option">
       <label for="time-limit"><span class="setting-name">Time limit</span> <output id="time-limit-value" for="time-limit">${timeLimitLabel()}</output></label>
       <input type="range" id="time-limit" min="0" max="${MAX_TIME_LIMIT}" step="1" value="${timeLimit}" style="--fill:${timeLimit / MAX_TIME_LIMIT * 100}%" aria-valuetext="${timeLimitLabel()}" aria-describedby="time-limit-help">
