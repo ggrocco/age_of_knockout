@@ -305,11 +305,14 @@ body.touch #tip { display:none; }
   .featured-copy { padding:14px 16px; }
   .featured-challenge img { height:auto; aspect-ratio:2.35; }
 }
-/* Main menu footer: repository link and contribution note. */
+/* Main menu footer: repository link, usage stats and contribution note. */
 .card .project { margin:20px auto 0; padding-top:14px; border-top:1px solid #6b5230; max-width:720px; }
 .card .project h3 { margin:12px 0 0; font-weight:normal; font-size:17px; color:var(--bronze); }
 .card .project p { font-size:14px; opacity:.85; }
-.repo { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 14px; color:var(--parch); text-decoration:none; border:1px solid var(--bronze); border-radius:3px; background:#0004; }
+.project-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
+.project-actions > * { min-height:44px; }
+.card.menu .project-actions .btn, .repo { margin:0; padding:0 14px; font-size:inherit; }
+.repo { display:inline-flex; align-items:center; gap:8px; color:var(--parch); text-decoration:none; border:1px solid var(--bronze); border-radius:3px; background:#0004; }
 .repo:hover { color:var(--bronze); background:#0008; }
 .repo:focus-visible { outline:2px solid var(--parch); outline-offset:3px; }
 [data-tip]:not(.tile) { cursor:help; }
