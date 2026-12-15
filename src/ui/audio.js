@@ -1,7 +1,7 @@
 import { RES_KIND } from '../sim/util.js';
 
-// Original instrument and foley clips packed in cues.mp3. Offsets are seconds.
-// The last four clips have longer slots for the horn and string tails.
+// Original clips packed in cues.mp3. Each slot includes silence at both ends
+// so decoder padding and small timing differences can't expose the next attack.
 const offsets = {
   click: 0, villager: 1, building: 2, soldier: 3, move: 4, wood: 5, ore: 6, food: 7, water: 8,
   build: 9, attack: 10, refused: 11, queue: 12, bell: 13, alarm: 14, collapse: 15,
@@ -10,6 +10,8 @@ const offsets = {
 
 // Keep sustained fanfares close to the score, with headroom for overlapping orders.
 const fanfares = new Set(['advance', 'victory', 'defeat']);
+// Only vary unpitched hits. The other cues share the score's key.
+const percussion = new Set(['click', 'move', 'wood', 'collapse']);
 const labels = { music: 'Music', effects: 'Effects' };
 const buttonText = (channel, on) => labels[channel] + (on ? ' on' : ' off');
 
@@ -77,7 +79,7 @@ export function createAudio() {
     syncMusic();
   });
 
-  async function play(name, cooldown = 90, volume = .36) {
+  async function play(name, cooldown = 180) {
     if (!Object.hasOwn(offsets, name) || !clips || !settings.effects || document.hidden) return;
     const now = performance.now();
     if (now - last.get(name) < cooldown) return;
@@ -87,9 +89,9 @@ export function createAudio() {
     const source = context.createBufferSource(), gain = context.createGain();
     source.buffer = buffer;
     const offset = offsets[name];
-    if (offset < 12) source.playbackRate.value = .94 + Math.random() * .12;
+    if (percussion.has(name)) source.playbackRate.value = .98 + Math.random() * .04;
     const fanfare = fanfares.has(name);
-    gain.gain.value = fanfare ? .22 : volume;
+    gain.gain.value = fanfare ? .22 : .36;
     source.connect(gain).connect(context.destination);
     sources.add(source);
     source.onended = () => sources.delete(source);
@@ -130,10 +132,9 @@ export function createAudio() {
     // Use real time for cooldowns, even for mass training or battles at high game speed.
     notify(event, owner) {
       if (owner !== 0) return;
-      if (event === 'damage') {
-        play('alarm', 14000);
-        play('attack', 850, .17);
-      } else if (event === 'researched') play('bell', 1300);
+      // Keep the attack cue for explicit orders. A sustained fight needs just the warning horn.
+      if (event === 'damage') play('alarm', 14000);
+      else if (event === 'researched') play('bell', 1300);
       else play(event, 1300);
     },
   };
