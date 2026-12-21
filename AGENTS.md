@@ -86,6 +86,9 @@ the queue with `queueHtml` (`src/ui/tips.js`): newest first in the markup, laid 
 `data-cancel` counted from the end, so an entry keeps its node when the unit in training comes out and a tap never
 lands on its neighbour. Right-click (Shift: five) on a unit's tile cancels the last of that unit (desktop only).
 
+Sheep, deer and berries use the same gather control. A finished Farm's Auto-reseed tile toggles a player-wide
+setting. A finished Market's Buy Food tile exchanges 130 gold for 100 food. The bot uses the same commands.
+
 Building deletion (Delete tile and Delete/Backspace shortcuts) always opens an explicit Cancel/Delete dialog on
 desktop and touch. The match pauses while it is open and restores its previous pause state on close. The shared
 `requestBuildingDeletion` in `src/ui/input.js` rechecks the match and target before issuing the delete command.

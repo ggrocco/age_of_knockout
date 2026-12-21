@@ -5,6 +5,7 @@ import { UNITS } from '../data/units.js';
 import { farmStats } from '../data/farms.js';
 import { buildFourMap } from './map-four.js';
 import { FISH_AMOUNT } from './fish.js';
+import { placeAnimals } from './animals.js';
 // 180-degree rotationally symmetric map so both players get identical terrain and resources.
 // type: 'rivers' (a river with land crossings between the players) or 'islands' (no way across but by ship).
 // Every random number comes from the seeded rng, in a fixed order: changing that order changes every map.
@@ -13,7 +14,9 @@ export function generateMap(seed, size = 112, type = 'rivers', playerCount = 2) 
   if (![2, 4].includes(playerCount)) throw new Error('Expected two or four players');
   if (!MAP_TYPES.includes(type)) type = 'rivers';
   for (let attempt = 0; attempt < 20; attempt++) {
-    const map = playerCount === 4 ? buildFourMap(seed + attempt * 1000, size, type) : build(seed + attempt * 1000, size, type);
+    const mapSeed = seed + attempt * 1000;
+    const map = playerCount === 4 ? buildFourMap(mapSeed, size, type) : build(mapSeed, size, type);
+    placeAnimals(map, mapSeed);
     if (type === 'islands' ? apart(map) : connected(map)) return map;
   }
   throw new Error('map generation failed for seed ' + seed);
@@ -84,7 +87,7 @@ export function climbCost(ages = CLIMB_AGES) {
 }
 // What lies on player pid's home land (ground joined to its start, deep water parting it): loose resources and ore
 // patch reserves; fish need a Dock and the sea, so they don't count. ok: it covers climbCost() with the margin.
-const HOME_KIND = { tree: 'wood', berry: 'food', gold: 'gold', stone: 'stone' };
+const HOME_KIND = { tree: 'wood', berry: 'food', sheep: 'food', deer: 'food', gold: 'gold', stone: 'stone' };
 export function homeBudget(map, pid) {
   const land = walk(map, tileIndex(map, map.starts[pid]), false), have = { food: 0, wood: 0, gold: 0, stone: 0 };
   for (const resource of map.resources) {

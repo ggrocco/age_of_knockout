@@ -11,6 +11,7 @@ import { execute } from './commands.js';
 import { updateVision } from './vision.js';
 import { initOre, recordPileStart, updateRespawn, RESPAWN_EVERY } from './ore.js';
 import { fishedOut, updateFish } from './fish.js';
+import { updateCarcasses } from './animals.js';
 import { secs, rectOf, centerOf, passable } from './util.js';
 import { isKingdoms, sheltered, kingRemoved, releaseKing, updateShelters } from './kingdoms.js';
 
@@ -21,7 +22,7 @@ const newPlayer = (id, n, workRate) => ({
   id, res: { food: 200, wood: 200, gold: 100, stone: 100 }, age: 'stone', ageUp: null,
   explored: new Uint8Array(n * n), visible: new Uint8Array(n * n),
   kills: 0, losses: 0, bdestroyed: 0, gathered: 0, pop: 0, popCap: 0, defeated: false,
-  techs: new Set(), gatherMult: { food: 1, wood: 1, gold: 1, stone: 1 }, workRate,
+  techs: new Set(), gatherMult: { food: 1, wood: 1, gold: 1, stone: 1 }, workRate, reseedFarms: false,
 });
 
 // workRate: per-player speed of gathering, building, training, research and age-ups (a handicap, 1 = normal).
@@ -36,7 +37,7 @@ export function createGame({
   const occupancy = new Int32Array(n * n), reserved = new Set();
   const game = {
     seed, map, rules, capTicks, time: 0, result: null, nextId: 1,
-    entities: new Map(), units: new Map(), buildings: new Map(), resources: new Map(), relics: new Map(),
+    entities: new Map(), units: new Map(), buildings: new Map(), resources: new Map(), relics: new Map(), carcasses: new Map(),
     players: Array.from({ length: playerCount }, (_, id) => newPlayer(id, n, workRate[id] ?? 1)),
     reserved, // tile indices (y * size + x) held by wall foundations: walkable, but nothing else can be placed there
     occAt: (x, y) => (x < 0 || y < 0 || x >= n || y >= n) ? 1 : occupancy[y * n + x],
@@ -263,6 +264,7 @@ function addRemovalMethods(game, { n, occupancy, reserved, tilesOf, freeTileNear
     game.units.delete(entity.id);
     game.buildings.delete(entity.id);
     game.resources.delete(entity.id);
+    if (entity.carcass) game.carcasses.delete(entity);
     if (entity.kind === 'building' || entity.kind === 'resource') clearTiles(entity);
     if (entity.kind === 'building') releaseKing(game, entity);
     // A building's relics come out just past its far edge; a unit drops its relic where it stands.
@@ -273,6 +275,14 @@ function addRemovalMethods(game, { n, occupancy, reserved, tilesOf, freeTileNear
   };
   game.depleted = resource => {
     if (resource.kind !== 'resource' && !resource.gatherType) return;
+    if (resource.type === 'farm' && resource.constructed) {
+      const player = game.players[resource.owner], price = BUILDINGS.farm.cost.wood;
+      if (player.reseedFarms && player.res.wood >= price) {
+        player.res.wood -= price;
+        resource.amount = resource.maxAmount;
+        return;
+      }
+    }
     game.remove(resource);
     fishedOut(game, resource);
   };
@@ -390,6 +400,7 @@ function tick(game) {
   }
   if (game.time % RESPAWN_EVERY === 0) updateRespawn(game);
   updateFish(game);
+  updateCarcasses(game);
   for (const player of game.players) {
     if (player.ageUp && (player.ageUp.remaining -= player.workRate) <= 0) finishAgeUp(game, player);
   }

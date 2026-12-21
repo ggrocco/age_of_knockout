@@ -643,3 +643,15 @@ the same edge positions. Workers keep their places until the job changes, they g
 ground becomes blocked. A working villager can be drawn up to 2.4 tiles from its simulation position so it can
 reach around a crowded resource. Other units keep the 1.8-tile limit. If all nearby places are taken or blocked,
 extra villagers use normal crowd spacing. Gathering times, building rates and paths are unchanged.
+
+## Food economy
+
+- Added stationary sheep and deer, carcass decay, fixed-price food purchases at finished Markets, and optional
+  automatic Farm reseeding. The existing nine-era Farm values and regenerating fish shoals still apply.
+- Retrained the learned opponent with 200 scripted matches, 30 validation matches and four rounds of 90 matches
+  each. The first two rounds played against the scripted bot and the last two used self-play. The model trained on
+  638,230 decisions and agreed with 99.85% of held-out scripted decisions. All 40 fixed-tier evaluation matches
+  finished cleanly, with 20 wins for each opponent.
+- The adaptive pacer now corrects a lead over the tier midpoint over 1.5 windows and a deficit over three windows.
+  The published difficulty bands stayed in place. The faster correction brought Medium and Hard within the
+  existing pacing test thresholds and also met those thresholds on four additional seeds.

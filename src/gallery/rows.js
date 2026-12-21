@@ -3,6 +3,7 @@
 import { AGES, ageIndex, ageTitle } from '../data/ages.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { UNITS } from '../data/units.js';
+import { MARKET_FOOD } from '../data/food.js';
 import { TECHS } from '../data/techs.js';
 
 const RES = ['food', 'wood', 'gold', 'stone'];
@@ -21,12 +22,14 @@ export function galleryRows(buildings = BUILDINGS, ages = AGES) {
 }
 
 // Plain-text facts for the row header, all read from the tables.
-export function buildingFacts(spec) {
+export function buildingFacts(spec, type) {
   const cost = RES.filter(res => spec.cost[res]).map(res => `${spec.cost[res]} ${res}`).join(', ') || 'free';
   const facts = [ageTitle(spec.age), `${spec.size}×${spec.size}`, `${spec.hp} hp`, cost, `${spec.buildTime}s`];
   if (spec.pop) facts.push(`+${spec.pop} pop`);
   if (spec.drops) facts.push(`drop: ${spec.drops.join('/')}`);
   if (spec.extra) facts.push('extra');
+  if (type === 'farm') facts.push(`Optional auto-reseed for ${spec.cost.wood} wood`);
+  if (type === 'market') facts.push(`Buy ${MARKET_FOOD.amount} food for ${MARKET_FOOD.cost.gold} gold`);
   return facts;
 }
 

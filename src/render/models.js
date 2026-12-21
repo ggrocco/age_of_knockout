@@ -615,6 +615,25 @@ function rockPile(kind, variant) {
   }
   return b.geometry();
 }
+function animal(type) {
+  const sheep = type === 'sheep', b = new B();
+  const coat = sheep ? 0xe4dcc7 : 0xb08150, dark = sheep ? 0x494342 : 0x67482e;
+  const height = sheep ? 0.35 : 0.52;
+  b.add(unit.sph, coat, 0, height, -0.06, 0.27, 0.21, 0.39)
+    .add(unit.sph, coat, 0, height + 0.12, 0.22, 0.115, 0.2, 0.12, 0.4, 0, 0)
+    .add(unit.sph, dark, 0, height + 0.23, 0.34, 0.12, 0.105, 0.17);
+  for (const side of [-1, 1]) {
+    for (const z of [-0.27, 0.16]) b.box(0.065, height, 0.065, dark, side * 0.14, 0, z);
+    b.add(unit.sph, coat, side * 0.13, height + 0.29, 0.26, 0.11, 0.045, 0.06);
+    b.sph(0.024, 0x23201b, side * 0.1, height + 0.26, 0.37);
+    if (!sheep) {
+      b.add(unit.box, 0xd6bd91, side * 0.1, height + 0.47, 0.22, 0.036, 0.28, 0.036, -0.3, 0, -side * 0.28)
+        .add(unit.box, 0xd6bd91, side * 0.14, height + 0.52, 0.25, 0.026, 0.15, 0.026, 0.55, 0, -side * 0.44);
+    }
+  }
+  return b.geometry();
+}
+
 function berry(variant) {
   const random = rng(variant + 5), b = new B();
   b.rock(0.39, 0x22452d, 0, 0, 0, 1.1, 0.7, 1);
@@ -690,6 +709,7 @@ function fishShoal(variant) {
 function resourceGeometry(type, variant) {
   if (type === 'tree') return tree(variant);
   if (type === 'berry') return berry(variant);
+  if (type === 'sheep' || type === 'deer') return animal(type);
   return rockPile(type, variant);
 }
 // One of six shape variants per resource type, turned and sized at random (seeded by the entity id).
@@ -833,11 +853,15 @@ function animateBuilding(g, a, e, t) {
   if (a.ore) a.ore.visible = !!e.constructed;
 }
 // A resource shrinks as it is used up (a tree loses height too; piles and bushes flatten less).
-const RESOURCE_FULL = { tree: 100, berry: 200, gold: 800, stone: 600, fish: 300 };
+const RESOURCE_FULL = { tree: 100, berry: 200, sheep: 75, deer: 135, gold: 800, stone: 600, fish: 300 };
 function animateResource(a, e) {
   const full = RESOURCE_FULL[e.type] ?? 600, size = 0.55 + 0.45 * Math.min(1, e.amount / full);
   const scale = a.mesh.userData.baseScale;
   a.mesh.scale.set(scale * size, scale * (e.type === 'tree' ? size : 0.6 + 0.4 * size), scale * size);
+  if (e.carcass) {
+    a.mesh.rotation.z = Math.PI / 2;
+    a.mesh.position.y = 0.18 * scale * size;
+  }
 }
 
 // per-frame animation of a model's moving parts

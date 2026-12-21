@@ -15,6 +15,7 @@ export const PACE_EVERY = 200; // ticks between adjustments (10 s)
 const WARM_UP = 1200; // the first minute is left alone: there is little to measure yet
 const WINDOW = 9; // adjustments the growth rates are measured over (90 s)
 const CATCH_UP = 3; // windows over which a gap to the band's middle is closed
+const SLOW_DOWN = 1.5; // shorten the correction when the opponent is ahead of the band's middle
 const SOFTEN = 300; // added to both sides' growth in the reported ratio, so the first Houses don't swing it
 // The pacer's single control, `power`: the work rate is power itself and the size goals follow the square root of its
 // recent average, both within the ranges the policy was trained on.
@@ -80,7 +81,8 @@ export function createPacer(game, bot, rival, band) {
   // ratio of that to what it did make (the work rate acts on gathering at once), at most a fifth a step.
   function steer(growth, before) {
     const made = growth[0] - before[0], theirs = growth[1] - before[1];
-    const want = mid * Math.max(0, theirs) + (mid * growth[1] - growth[0]) / CATCH_UP;
+    const gap = mid * growth[1] - growth[0];
+    const want = mid * Math.max(0, theirs) + gap / (gap < 0 ? SLOW_DOWN : CATCH_UP);
     const floor = 60 * WINDOW; // a slow economy's growth, so standing still on both sides changes little
     const step = Math.sqrt((Math.max(0, want) + floor) / (Math.max(0, made) + floor));
     pacer.power = clamp(pacer.power * clamp(step, [0.8, 1.25]), POWER);
