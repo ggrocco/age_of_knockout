@@ -236,8 +236,8 @@ function approachWork(game, unit, target) {
 function walkToSource(game, unit, order, source) {
   if (!source) return stop(unit);
   // Catch roaming animals on contact, before they can walk out of reach.
-  if (source.walk && !source.carcass) {
-    if (distPoint(unit.x, unit.y, source) <= REACH) {
+  if (source.walk) {
+    if (!source.carcass && distPoint(unit.x, unit.y, source) <= REACH) {
       order.phase = 'work';
       unit.path = null;
       return gatherFrom(game, unit, order, source);

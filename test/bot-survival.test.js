@@ -46,6 +46,9 @@ test('villagers out at work run home from enemy soldiers and are kept off that w
   const worker = villagers().filter(u => u.order.type === 'gather' && dist(u, home) > 8).sort((a, c) => dist(c, home) - dist(a, home))[0];
   assert.ok(worker, 'a villager gathers away from home');
   const spot = { x: worker.x, y: worker.y };
+  // Once the last worker leaves, fog can hide the guards. Keep the threat visible throughout the test.
+  const town = [...g.buildings.values()].find(b => b.owner === 0 && b.type === 'town_center');
+  town.sight = Math.ceil(dist(home, spot)) + 5;
   const guards = [];
   for (let k = 0; k < 3; k++) {
     const guard = g.spawnUnit('axeman', 1, spot.x + 2 + k * 0.5, spot.y + 2);
@@ -56,6 +59,7 @@ test('villagers out at work run home from enemy soldiers and are kept off that w
   assert.equal(worker.order.type, 'move', `the villager runs (order ${worker.order.type})`);
   assert.ok(dist({ x: worker.order.x, y: worker.order.y }, home) < 6, 'towards home');
   run(400);
+  assert.ok(guards.every(guard => g.visibleEntities(0).includes(guard)), 'the guards are still in sight');
   const backThere = villagers().filter(u => {
     const target = g.entities.get(u.order.res);
     return u.order.type === 'gather' && target && guards.some(guard => dist(target, guard) < 7);

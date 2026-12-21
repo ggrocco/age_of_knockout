@@ -499,11 +499,17 @@ function firstTargetWith(strategy) {
   for (let ring = 3; ring < 9 && !tower; ring++) for (const [dx, dy] of [[ring, 0], [-ring, 0], [0, ring], [0, -ring]]) {
     if (!tower && canPlace(g, 0, 'tower', t.x + dx, t.y + dy)) tower = g.addBuilding('tower', 0, t.x + dx, t.y + dy, true);
   }
-  g.spawnUnit('clubman', 0, t.x + 2, t.y + 3);
+  // Keep both targets available for the choice. A defender who charges ahead can die before the first command.
+  const guard = g.spawnUnit('clubman', 0, tower.x + 1.5, tower.y + tower.size + 0.5);
+  guard.speed = 0;
   while (b.waveActive && !g.result && g.time - b.waveAt < 4000) {
     g.tick(); if (g.time % ev === 3 % ev) b.think();
     const hit = soldiers().find(u => u.cls !== 'siege' && u.order.type === 'attack' && !u.order.auto);
-    if (hit) return { size: r.size, target: g.entities.get(hit.order.target), tower };
+    if (hit) {
+      const visible = g.visibleEntities(1);
+      assert.ok(visible.includes(guard) && visible.includes(tower), 'the wave sees both targets');
+      return { size: r.size, target: g.entities.get(hit.order.target), tower };
+    }
   }
   return { size: r.size, target: null, tower };
 }
