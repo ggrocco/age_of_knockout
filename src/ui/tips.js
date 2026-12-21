@@ -3,6 +3,7 @@ import { UNITS } from '../data/units.js';
 import { BUILDINGS, workSpeed } from '../data/buildings.js';
 import { TECHS } from '../data/techs.js';
 import { farmStats } from '../data/farms.js';
+import { MARKET_FOOD } from '../data/food.js';
 import { AGES, AGE_COST, AGE_POP_LIMIT, ageTitle } from '../data/ages.js';
 import { WONDER_TICKS, RELIC_TICKS } from '../rounds/index.js';
 import { ageUpNeed } from '../sim/commands.js';
@@ -15,17 +16,16 @@ const CLASS_LABEL = {
   civ: 'Worker', inf: 'Infantry', archer: 'Ranged', cav: 'Cavalry', siege: 'Siege', armor: 'Armored', ship: 'Warship', transport: 'Transport',
 };
 
-// Only claims what the sim actually does (see docs and src/sim); Market has no trade yet, it just counts toward Age-up.
 export const DESC = {
   town_center: 'Your base. Trains Villagers, accepts every resource and is where you advance to the next Age.',
   house: `Raises your population cap, up to the limit of your Age (${AGE_POP_LIMIT.stone} in the Stone Age, ${AGE_POP_LIMIT.future} in AI Future). Build more when training stalls at the cap.`,
   granary: 'Drop-off point for food. Place it beside berries and farms to shorten trips.',
   storage_pit: 'Drop-off point for wood, gold and stone. Also researches weapon and armor upgrades.',
-  farm: 'A field of food villagers work for a steady supply. Each Age it holds more food and is worked faster; advancing grows your Farms too.',
+  farm: 'A field villagers work for a steady supply. It holds more food and is worked faster each Age. Select a finished Farm to toggle auto-reseeding for all your Farms.',
   barracks: 'Trains infantry and Slingers, later Musketeers, Riflemen and Machine Gunners. The Future Age adds the Mech Walker.',
   archery_range: 'Trains ranged units: Bowmen, then Crossbowmen in the Medieval Age.',
   stable: 'Trains fast cavalry: Scouts for exploring, Horse Archers for raids and armoured Knights in the Medieval Age.',
-  market: 'Researches economy upgrades that speed up gathering, and counts toward leaving the Tool Age.',
+  market: 'Buys food with gold and researches economy upgrades. Counts toward leaving the Tool Age.',
   government_center: 'Trains Catapults and Railguns, researches Ballistics (+range) and accepts every resource. Later siege comes from the Castle and Factory.',
   wonder: `In the Wonder Race, keeping one standing for ${Math.round(WONDER_TICKS / 1200)} minutes wins the round.`,
   castle: 'Medieval stronghold with very heavy armour. Trains Trebuchets and Cannons, and is needed to leave the Medieval Age. In Kingdom Conquest, your King automatically shelters inside until the castle falls.',
@@ -248,6 +248,15 @@ function tipParts(kind, id, next, age) {
   if (kind === 'tech') return techTip(id);
   if (kind === 'delete') return deleteTip(id);
   if (kind === 'unload') return unloadTip(id);
+  if (kind === 'buyFood') return {
+    title: `Buy ${MARKET_FOOD.amount} Food`, sub: 'Market', cost: MARKET_FOOD.cost, stats: '',
+    desc: 'Spend gold to add food to your stockpile immediately.', iconId: 'food',
+  };
+  if (kind === 'reseedFarms') return {
+    title: 'Auto-reseed', sub: 'All your Farms', cost: {}, stats: '',
+    desc: `Automatically pay ${BUILDINGS.farm.cost.wood} wood to refill a Farm when it runs out. Without enough wood, the depleted Farm disappears.`,
+    iconId: 'farm',
+  };
   return ageTip(id, next);
 }
 

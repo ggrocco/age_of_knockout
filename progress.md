@@ -643,3 +643,8 @@ the same edge positions. Workers keep their places until the job changes, they g
 ground becomes blocked. A working villager can be drawn up to 2.4 tiles from its simulation position so it can
 reach around a crowded resource. Other units keep the 1.8-tile limit. If all nearby places are taken or blocked,
 extra villagers use normal crowd spacing. Gathering times, building rates and paths are unchanged.
+
+## Food economy
+
+- Added stationary sheep and deer, carcass decay, fixed-price food purchases at finished Markets, and optional
+  automatic Farm reseeding. The existing nine-era Farm values and regenerating fish shoals still apply.

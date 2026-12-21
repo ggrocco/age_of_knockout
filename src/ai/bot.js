@@ -3,6 +3,7 @@ import { UNITS } from '../data/units.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { AGES, AGE_COST, ageIndex, popLimit } from '../data/ages.js';
 import { TECHS } from '../data/techs.js';
+import { ANIMAL_FOOD, MARKET_FOOD } from '../data/food.js';
 import { canPlace, canAfford, canRepair, ageUpProblem, ageUpNeed, ageBuildings } from '../sim/commands.js';
 import { RES_KIND, WATER, centerOf, distPoint, flood4, landMasses, passable } from '../sim/util.js';
 import { canHit } from '../sim/orders.js';
@@ -523,6 +524,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     rememberBuildings(enemies);
     for (let i = 0; i < seenAt.length; i++) if (me.visible[i]) seenAt[i] = game.time;
 
+    manageFoodStock(tc, done, vills, roundId);
     const ctx = { buildings, done, tc, units, vills, workers, abroad, army, ships, roundId, home, enemies };
     const macro = bot.macro = policy ? policy.plan(observation(ctx)) : null;
     flee(workers, home);
@@ -728,13 +730,16 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   let dangers = [];
   const fled = new Map(); // villager id -> tick it last ran from an enemy soldier
   const dangerNear = (point, range) => dangers.some(e => dist(e, point) < range && sameLand(e, point));
-  // Villagers out at work with an enemy soldier within 5 tiles run home, where the towers and the army are (one group
-  // move). Builders of a tower stay. While the soldier is still about they are left out of the work rota (hiding).
+  // Villagers flee nearby soldiers and abandon unsafe gather targets, including targets picked after a source runs out.
+  // Builders of a tower stay. While the soldier is still about, villagers who fled stay out of the work rota (hiding).
   function flee(vills, home) {
     if (!dangers.length) return;
     const ids = [];
     for (const villager of vills) {
-      if (dist(villager, home) <= 6 || !dangerNear(villager, 5)) continue;
+      const resource = villager.order.type === 'gather' && game.entities.get(villager.order.res);
+      const unsafeJob = resource && dangerNear(centerOf(resource), 7);
+      const threatened = dist(villager, home) > 6 && dangerNear(villager, 5);
+      if (!unsafeJob && !threatened) continue;
       if (villager.order.type === 'move' && game.time - (fled.get(villager.id) ?? -Infinity) < 200) continue;
       const job = villager.order.type === 'build' ? game.entities.get(villager.order.target) : null;
       if (job?.type === 'tower') continue;
@@ -762,6 +767,24 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   }
 
   // ---- economy and buildings ----
+  function manageFoodStock(tc, done, vills, roundId) {
+    const farm = done.find(b => b.type === 'farm');
+    const woodSpare = { wood: BUILDINGS.farm.cost.wood * 3 };
+    const reseed = canPay(woodSpare) && leavesAgeUp(woodSpare);
+    if (farm && me.reseedFarms !== reseed) cmd({ type: 'reseedFarms', buildingId: farm.id, enabled: reseed });
+
+    const market = done.find(b => b.type === 'market');
+    if (!market || !tc || !canPay(MARKET_FOOD.cost) || !leavesAgeUp(MARKET_FOOD.cost)) return;
+    const needsVillager = me.res.food < UNITS.villager.cost.food && me.pop < me.popCap
+      && tc.queue.length < 2 && vills.length + queuedOfType(done, 'villager') < villagerTarget();
+    const next = AGES[ageIndex(me.age) + 1], ageCost = next && !me.ageUp ? AGE_COST[next].cost : null;
+    const foodShort = ageCost && ageCost.food - me.res.food;
+    const needsAgeFood = foodShort > 0 && foodShort <= MARKET_FOOD.amount && ageUpProblem(game, pid) === 'resources'
+      && vills.length >= (roundId === 'wonder' ? 5 : Math.min(9, settings.villagers * 0.5))
+      && canAfford(me, { ...ageCost, food: 0, gold: ageCost.gold + MARKET_FOOD.cost.gold });
+    if (needsVillager || needsAgeFood) cmd({ type: 'buyFood', buildingId: market.id });
+  }
+
   function trainVillagers(tc, vills, done) {
     if (!tc || (bot.saving && vills.length >= 14)) return;
     const queued = queuedOfType(done, 'villager');
@@ -1458,7 +1481,7 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
   }
   function putToWork(villager, kind, gatherers, known, vills, home, done) {
     let target = closestResource(kind, villager, known, done);
-    if (kind === 'food' && (!target || dist(target, home) > 12)) { // prefer farms once berries are far away
+    if (kind === 'food' && (!target || dist(target, home) > 12)) { // prefer farms once natural food is far away
       const farms = done.filter(b => b.gatherType === 'food' && b.amount > 0);
       const nearestFarm = nearestFirst(farms, villager)[0];
       if (nearestFarm && farms.length * 2 > gatherers.food) target = nearestFarm;
@@ -1473,12 +1496,14 @@ export function createBot(game, pid, difficulty = 'medium', { policy = null, set
     if (buildDropsiteBy(villager, kind, target, done)) return;
     if (cmd({ type: 'gather', ids: [villager.id], resourceId: target.id })) gatherers[kind]++;
   }
-  // The closest resource of this kind we know of, counting the trip on to its dropsite (capped at 25 tiles) half again.
+  // Count the trip to the dropsite and the relative time to gather a load of food. Finish active carcasses when close.
   function closestResource(kind, villager, known, done) {
     let best = null, bestScore = Infinity;
     for (const resource of known) {
       if (RES_KIND[resource.type] === kind && resource.type !== 'fish' && resource.amount > 0) {
-        const score = dist(resource, villager) + 1.5 * Math.min(dropsiteDistance(kind, resource, done), 25);
+        const animal = ANIMAL_FOOD[resource.type];
+        const work = kind === 'food' ? 14 / (animal?.rate ?? 1) - (resource.carcass ? 2 : 0) : 0;
+        const score = dist(resource, villager) + 1.5 * Math.min(dropsiteDistance(kind, resource, done), 25) + work;
         if (score < bestScore) { bestScore = score; best = resource; }
       }
     }

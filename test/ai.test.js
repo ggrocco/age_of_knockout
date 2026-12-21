@@ -434,7 +434,8 @@ test('a bot never puts a Mine on a gold patch it cannot walk to', () => {
       for (const i of home.tiles) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = i + dy * n + dx; if (!on.has(j)) g.map.tiles[j] = 1; }
     });
   assert.ok(home.reserve > 0, 'control: the moated patch still holds gold');
-  assert.deepEqual([...g.buildings.values()].filter(x => x.type === 'mine' && x.owner === 1).map(m => m.patch), [], 'no Mine on the unreachable patch');
+  assert.deepEqual([...g.buildings.values()].filter(x => x.type === 'mine' && x.owner === 1 && x.gatherType === 'gold')
+    .map(m => m.patch), [], 'no Mine on the unreachable gold patch');
 });
 
 // ---- attack plans (medium and hard bots vary them wave to wave) ----
@@ -466,6 +467,10 @@ test('a raid goes early for the villagers, then pulls back home and the next wav
   const { g, b, ev, soldiers } = r, targets = [], party = new Set(soldiers().map(u => u.id)), home = g.map.starts[1];
   // The idle opponent's buildings can't fall, so the raid outlives its villagers and has to pull back.
   for (const x of g.buildings.values()) if (x.owner === 0) x.hp = x.maxHp = 1e9;
+  // Keep one villager in view when the raiders first spot the Town Center, whichever side they approach from.
+  const tc = [...g.buildings.values()].find(x => x.owner === 0 && x.type === 'town_center');
+  const centre = centerOf(tc);
+  g.spawnUnit('villager', 0, centre.x, centre.y);
   while (b.waveActive && g.time - b.waveAt < 2 * STRATEGIES.raid.retreat) {
     g.tick(); if (g.time % ev === 3 % ev) b.think();
     for (const u of soldiers()) if (u.order.type === 'attack' && !u.order.auto) targets.push(g.entities.get(u.order.target)?.type);

@@ -2,7 +2,8 @@ import { OWNER_COLOR } from './view.js';
 
 // Land, water, gold vein, quarry, shallows (by tile value).
 const TILE_COLORS = ['#4a7a35', '#2b5f8c', '#8a7a3a', '#7d7d78', '#5f93a8'];
-const RESOURCE_COLORS = { tree: '#1f4d1f', berry: '#b0208f', gold: '#facc15', stone: '#9ca3af', fish: '#9be7ff' };
+const RESOURCE_COLORS = { tree: '#1f4d1f', berry: '#b0208f', sheep: '#e4dcc7', deer: '#b08150',
+  gold: '#facc15', stone: '#9ca3af', fish: '#9be7ff' };
 const hex = color => '#' + color.toString(16).padStart(6, '0');
 
 function layerCanvas(width, height) {

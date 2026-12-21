@@ -243,7 +243,7 @@ number is a game-tuned guess (`FARM` in `farms.js`).
 - `rate` multiplies the food gather rate of a villager working a Farm (`orders.js`), read from the owner's era at gather
   time, so it needs no refresh. It stacks with `gatherMult` and `workRate`. Berries and Mines are not affected, and the
   carry load (10) is unchanged, so a faster Farm shortens the work part of each trip, not the walk.
-- The Stone row is the Farm's old fixed 400 food at normal speed, so the Stone Age economy is unchanged.
+- The Stone row keeps the Farm's old fixed 400 food at normal speed.
 
   | Era | Food held | Work speed |
   |---|---|---|
@@ -256,6 +256,18 @@ number is a game-tuned guess (`FARM` in `farms.js`).
   | Industrial | 1250 | 1.75x |
   | Modern | 1500 | 2x |
   | AI Future | 1800 | 2.4x |
+
+### Food sources and Market purchases
+
+- Sheep and deer are stationary, finite food sources placed symmetrically near each start on both map types.
+  Sheep hold 75 food and gather at 1.15× the berry rate. Deer hold 135 at 1.5×. After 20 seconds of grace from the
+  first gathering tick, sheep and deer carcasses decay at 0.25 and 0.5 food per second, respectively. These values
+  and the simplified harvesting behavior are specific to this game.
+- Auto-reseed is a player-wide toggle on finished Farms. At depletion, it spends the normal Farm cost to refill
+  the Farm to its current capacity in place and keep its gather orders. This is instant. With the toggle off or
+  insufficient wood, the empty Farm is removed.
+- Any finished Market can convert 130 gold to 100 food instantly at a fixed price. This action is separate from
+  Market research and does not count as villager gathering.
 
 ## Invented content (ore patches and the Mine)
 

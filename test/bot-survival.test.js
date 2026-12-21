@@ -46,12 +46,20 @@ test('villagers out at work run home from enemy soldiers and are kept off that w
   const worker = villagers().filter(u => u.order.type === 'gather' && dist(u, home) > 8).sort((a, c) => dist(c, home) - dist(a, home))[0];
   assert.ok(worker, 'a villager gathers away from home');
   const spot = { x: worker.x, y: worker.y };
-  for (let k = 0; k < 3; k++) g.spawnUnit('axeman', 1, spot.x + 2 + k * 0.5, spot.y + 2);
+  const guards = [];
+  for (let k = 0; k < 3; k++) {
+    const guard = g.spawnUnit('axeman', 1, spot.x + 2 + k * 0.5, spot.y + 2);
+    guard.speed = 0; // Keep the threat at the work site for the second assertion.
+    guards.push(guard);
+  }
   g.tick(); b.think();
   assert.equal(worker.order.type, 'move', `the villager runs (order ${worker.order.type})`);
   assert.ok(dist({ x: worker.order.x, y: worker.order.y }, home) < 6, 'towards home');
   run(400);
-  const backThere = villagers().filter(u => u.order.type === 'gather' && dist(u, spot) < 4);
+  const backThere = villagers().filter(u => {
+    const target = g.entities.get(u.order.res);
+    return u.order.type === 'gather' && target && guards.some(guard => dist(target, guard) < 7);
+  });
   assert.equal(backThere.length, 0, 'nobody is sent back to work beside the soldiers');
 });
 
@@ -99,10 +107,17 @@ test('a wave forms up at a rally point and a staging point before it attacks', (
 test('a wave that is losing pulls back home instead of dying', () => {
   const { g, b, soldiers, step, home } = waveWith('assault');
   while (b.march && g.time - b.waveAt < 6000) step();
-  const army = soldiers(), centre = { x: army.reduce((s, u) => s + u.x, 0) / army.length, y: army.reduce((s, u) => s + u.y, 0) / army.length };
+  const army = soldiers();
   for (const u of army.slice(0, Math.ceil(army.length * 0.6))) g.damage(u, u.hp, null);
   const left = soldiers();
-  for (let k = 0; k < left.length + 2; k++) g.spawnUnit('swordsman', 0, centre.x + 3 + (k % 4), centre.y + 3 + Math.floor(k / 4));
+  // Stage all survivors together before the attack. Newly trained units can otherwise still be several tiles behind.
+  const front = left.reduce((a, u) => dist(u, home) > dist(a, home) ? u : a);
+  for (const u of left) {
+    u.x = front.x;
+    u.y = front.y;
+    u.path = null;
+  }
+  for (let k = 0; k < left.length + 2; k++) g.spawnUnit('swordsman', 0, front.x + 1 + (k % 3), front.y + 1 + Math.floor(k / 3));
   for (let k = 0; k < THINK_EVERY.medium && b.waveActive; k++) step();
   assert.equal(b.waveActive, false, 'the wave is over');
   assert.ok(b.restUntil > g.time, 'and the army rests before the next one');

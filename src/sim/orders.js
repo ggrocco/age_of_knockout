@@ -3,6 +3,8 @@ import { breachTarget } from './defence.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { UNITS } from '../data/units.js';
 import { farmStats } from '../data/farms.js';
+import { ANIMAL_FOOD } from '../data/food.js';
+import { startButchering } from './animals.js';
 import { DT, distPoint, centerOf, tileOf, RES_KIND } from './util.js';
 import { drawFrom } from './ore.js';
 import { canRepair } from './commands.js';
@@ -229,11 +231,13 @@ function walkToSource(game, unit, order, source) {
 
 function gatherFrom(game, unit, order, source) {
   const kind = order.kind, player = game.players[unit.owner];
-  const farmRate = source.type === 'farm' ? farmStats(player.age).rate : 1; // Farms work faster each era
-  const rate = RATE[kind] * DT * player.gatherMult[kind] * player.workRate * farmRate;
+  const animal = ANIMAL_FOOD[source.type];
+  if (animal) startButchering(game, source);
+  const sourceRate = source.type === 'farm' ? farmStats(player.age).rate : animal?.rate ?? 1;
+  const rate = RATE[kind] * DT * player.gatherMult[kind] * player.workRate * sourceRate;
   if (unit.carry.type !== kind) unit.carry = { type: kind, amount: 0 };
   if (source.kind === 'building') source.gatherers = (source.gatherers || 0) + 1;
-  const taken = drawFrom(game, source, rate); // removes an empty pile/Farm, exhausts a Mine's patch
+  const taken = drawFrom(game, source, rate); // removes an empty pile, reseeds or removes a Farm, or exhausts a Mine's patch
   unit.carry.amount += taken;
   player.gathered += taken;
   if (unit.carry.amount >= (UNITS[unit.type].capacity ?? CARRY) || source.amount <= 0 || source.dead) {

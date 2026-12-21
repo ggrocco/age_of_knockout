@@ -230,6 +230,19 @@ Farms grow with the eras too: a Farm holds 400 food in the Stone Age, then 500, 
 1800 in AI Future, and villagers work it faster (normal speed in Stone, up to 2.4x in AI Future). When you advance,
 every Farm you already have grows to the new size and keeps its share of food left.
 
+### Food economy
+
+Gather **sheep** close to the Town Center for short drop-off trips. **Deer** are farther out and provide food
+50% faster than **berries** while villagers are gathering. Berries keep until harvested. Starting work on an animal
+turns it into a carcass, which starts losing food after 20 seconds. Concentrate your villagers on one animal at a time.
+Villagers bring food back to a Town Center or Granary. Fishing Ships bring their catch to a Dock, and depleted shoals
+return after two minutes.
+
+Build **Farms** near a drop-off before the nearby food runs out. Select a finished Farm and turn on **Auto-reseed**
+to refill each of your Farms in place for 60 wood when it runs out. The setting starts off each match, and a depleted
+Farm disappears if you cannot pay. When you need food immediately, select your finished **Market** and buy 100 food for
+130 gold.
+
 ![Industrial Age Death Match base: brick houses with chimneys, a factory, a railway station and red-brick towers, with five-digit stockpiles in the top bar](docs/screenshots/deathmatch.jpg)
 
 **Towers and walls** get stronger when you advance: every existing tower and wall section re-scales to your current

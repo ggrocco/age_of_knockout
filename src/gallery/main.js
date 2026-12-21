@@ -36,7 +36,7 @@ function headerRow() {
 }
 // The row header: name, id and facts from the unit or building table.
 const rowHeader = row => el('th', { scope: 'row' }, el('span', { className: 'name', textContent: row.name }),
-  el('code', { textContent: row.type }), el('ul', {}, ...(isUnits() ? unitFacts(row.type, row.spec) : buildingFacts(row.spec)).map(fact => el('li', { textContent: fact }))));
+  el('code', { textContent: row.type }), el('ul', {}, ...(isUnits() ? unitFacts(row.type, row.spec) : buildingFacts(row.spec, row.type)).map(fact => el('li', { textContent: fact }))));
 // A cell: a button with the render canvas, then what the building trains and the upgrades it gains in that age.
 function buildingCell(row, cell) {
   if (!cell.available) {

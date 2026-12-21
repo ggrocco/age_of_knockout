@@ -1,6 +1,7 @@
 import { UNITS } from '../data/units.js';
 import { BUILDINGS, repairCost, workSpeed } from '../data/buildings.js';
 import { TECHS } from '../data/techs.js';
+import { ANIMAL_FOOD, MARKET_FOOD } from '../data/food.js';
 import { AGES, AGE_COST, ageIndex, ageLabel, ageTitle, popLimit } from '../data/ages.js';
 import { canAfford, ageUpProblem, ageUpNeed, ageGateStatus, popFullReason } from '../sim/commands.js';
 import { ROUNDS, KINGDOMS, WONDER_TICKS, RELIC_TICKS } from '../rounds/index.js';
@@ -35,6 +36,7 @@ const REASONS = {
   'bad target': 'Invalid target',
   'already researching': 'Already advancing',
   'needs town center': 'Requires a Town Center',
+  'needs market': 'Requires your finished Market',
   'nothing to repair': 'Nothing to repair',
   'not queued': 'That unit is no longer in the queue',
 };
@@ -49,7 +51,8 @@ const fmtTime = ticks => {
 const shortOf = (player, cost) => RES.filter(resource => cost[resource] > player.res[resource]);
 const capitalize = text => text[0].toUpperCase() + text.slice(1);
 const nameOf = entity => entity.kind === 'unit' ? UNITS[entity.type].name
-  : entity.kind === 'building' ? BUILDINGS[entity.type].name : entity.type;
+  : entity.kind === 'building' ? BUILDINGS[entity.type].name
+    : ANIMAL_FOOD[entity.type]?.name ?? ({ berry: 'Berry Bush', fish: 'Fish Shoal' }[entity.type] || capitalize(entity.type));
 const hpBar = entity => `<div class="bar"><i style="width:${Math.max(0, entity.hp / entity.maxHp * 100)}%"></i></div>`;
 
 // The objective line: the round's goal, or its live countdown / King status.
@@ -118,6 +121,11 @@ function ageGatesHtml(game, player) {
 
 // `orders`: the player can give orders (not spectating or watching), so their own building's queue can be cancelled.
 function describe(entity, player, touch, game, orders) {
+  if (entity.kind === 'resource') {
+    const name = nameOf(entity) + (entity.carcass ? ' Carcass' : '');
+    const label = ANIMAL_FOOD[entity.type] || entity.type === 'berry' || entity.type === 'fish' ? 'Food left' : 'Remaining';
+    return `<h3>${name}</h3>${label} ${Math.floor(entity.amount)}`;
+  }
   const enemyTag = entity.owner != null && entity.owner !== 0 ? ` <small class="lose">(${TEAMS[entity.owner].name})</small>` : '';
   let html = `<h3>${nameOf(entity)}${enemyTag}</h3>` + hpBar(entity) + `HP ${Math.ceil(entity.hp)}/${entity.maxHp}`;
   if (entity.kind === 'unit') html += unitDetails(entity);
@@ -423,8 +431,9 @@ export function createHud(ui) {
     const queue = building ? building.id + ':' + building.queue.length : '';
     // The Town Center's Advance tile also changes as the current Age's gate buildings are finished.
     const gates = building?.type === 'town_center' ? 'G' + ageGateStatus(ui.game, 0).filter(gate => gate.done).length : '';
+    const foodAction = building?.type === 'farm' ? player.reseedFarms : canAfford(player, MARKET_FOOD.cost);
     return `${ferry ? 'U' + ferry.id + ':' + ferry.cargo.length : ''}`
-      + `${deletable ? 'D' + deletable.id : ''}${hasVillagers ? 'V' : ''}${queue}${gates}`
+      + `${deletable ? 'D' + deletable.id : ''}${hasVillagers ? 'V' : ''}${queue}${gates}${foodAction}`
       + `${researchLeft}${player.techs.size}${player.age}${player.ageUp ? 'a' : ''}`
       + `${RES.map(resource => Math.floor(player.res[resource] / 25)).join(',')}`
       + `${canAfford(player, BUILDINGS.wall.cost) ? 'W' : ''}${player.pop >= player.popCap ? 'P' : ''}${ui.placing || ''}`;
@@ -492,6 +501,17 @@ export function createHud(ui) {
     const tiles = [];
     if (villagers.length) buildTiles(player, tiles);
     if (building) {
+      if (building.type === 'market') {
+        const short = shortOf(player, MARKET_FOOD.cost);
+        tiles.push(tile(`data-buy-food="${building.id}"`, { kind: 'buyFood', id: 'food',
+          name: `Buy ${MARKET_FOOD.amount} Food`, cost: MARKET_FOOD.cost, tint: 't-civ', ok: !short.length, short }));
+      }
+      if (building.type === 'farm') {
+        const on = player.reseedFarms;
+        tiles.push(tile(`data-reseed-farms="${building.id}" aria-pressed="${on}"`, { kind: 'reseedFarms', id: 'farm',
+          name: 'Auto-reseed', cost: {}, tint: 't-civ', ok: true,
+          extra: `<span class="c">${on ? 'On' : 'Off'} · ${BUILDINGS.farm.cost.wood} wood</span>` }));
+      }
       trainTiles(player, building, tiles);
       researchTiles(player, building, tiles);
       if (building.type === 'town_center') ageTile(player, tiles);
@@ -724,6 +744,8 @@ export function createHud(ui) {
     else if (data.build) return ui.startPlacing(data.build);
     else if (data.train) onTrain(button, e.shiftKey);
     else if (data.research) ui.cmd({ type: 'research', buildingId: +data.b, tech: data.research });
+    else if (data.buyFood) ui.cmd({ type: 'buyFood', buildingId: +data.buyFood });
+    else if (data.reseedFarms) ui.cmd({ type: 'reseedFarms', buildingId: +data.reseedFarms, enabled: button.getAttribute('aria-pressed') !== 'true' });
     else if (data.age) ui.cmd({ type: 'age' });
     else return;
     cmdKey = '';

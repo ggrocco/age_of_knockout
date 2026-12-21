@@ -1,6 +1,7 @@
 import { UNITS } from '../data/units.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { TECHS } from '../data/techs.js';
+import { MARKET_FOOD } from '../data/food.js';
 import { AGES, AGE_COST, ageIndex, popLimit } from '../data/ages.js';
 import { secs, RES_KIND, WATER, passable, landMasses, flood4 } from './util.js';
 import { formationSlots, nearestOpen, landingNear } from './formation.js';
@@ -187,6 +188,8 @@ export function execute(game, pid, cmd) {
     case 'train': return train(game, pid, player, cmd);
     case 'cancel': return cancelTraining(game, pid, player, cmd);
     case 'research': return research(game, pid, player, cmd);
+    case 'buyFood': return buyFood(game, pid, player, cmd.buildingId);
+    case 'reseedFarms': return reseedFarms(game, pid, player, cmd);
     case 'age': return ageUp(game, pid, player);
     case 'attack': return attack(game, pid, cmd);
     case 'board': return board(game, pid, cmd);
@@ -409,6 +412,22 @@ function repair(game, pid, player, cmd) {
 
 // One of the player's own finished buildings, by id.
 const ownFinished = (building, pid) => building && building.kind === 'building' && building.owner === pid && building.constructed;
+
+function buyFood(game, pid, player, id) {
+  const market = game.buildings.get(id);
+  if (!ownFinished(market, pid) || market.type !== 'market') return fail('needs market');
+  if (!canAfford(player, MARKET_FOOD.cost)) return fail('resources');
+  pay(player, MARKET_FOOD.cost);
+  player.res.food += MARKET_FOOD.amount;
+  return OK;
+}
+
+function reseedFarms(game, pid, player, cmd) {
+  const farm = game.buildings.get(cmd.buildingId);
+  if (!ownFinished(farm, pid) || farm.type !== 'farm' || typeof cmd.enabled !== 'boolean') return fail('bad building');
+  player.reseedFarms = cmd.enabled;
+  return OK;
+}
 
 function train(game, pid, player, cmd) {
   const building = game.entities.get(cmd.buildingId), def = UNITS[cmd.unit];

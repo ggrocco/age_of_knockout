@@ -22,7 +22,7 @@ export const tileOf = entity => {
   const centre = centerOf(entity);
   return { x: Math.floor(centre.x), y: Math.floor(centre.y) };
 };
-export const RES_KIND = { tree: 'wood', berry: 'food', gold: 'gold', stone: 'stone', fish: 'food' };
+export const RES_KIND = { tree: 'wood', berry: 'food', sheep: 'food', deer: 'food', gold: 'gold', stone: 'stone', fish: 'food' };
 // Map tiles: 0 land, 1 deep water, 2 gold vein, 3 quarry, 4 shallows. Soldiers walk every tile but deep water; ships
 // (a unit with `naval`) sail deep water and shallows only.
 export const WATER = 1, SHALLOWS = 4;
