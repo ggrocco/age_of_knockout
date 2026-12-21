@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBot } from '../src/ai/bot.js';
+import { createBot, THINK_EVERY } from '../src/ai/bot.js';
+import { createOpponent } from '../src/ai/learned/opponent.js';
 import { BUILDINGS } from '../src/data/buildings.js';
 import { ANIMAL_FOOD, MARKET_FOOD } from '../src/data/food.js';
 import { canPlace } from '../src/sim/commands.js';
@@ -90,10 +91,21 @@ test('auto-reseed applies to all owned Farms, charges once per refill and preser
   assert.equal(game.players[1].reseedFarms, false);
 });
 
-test('bot gathers animal food, buys food for villagers and enables reseeding when it has wood', () => {
-  const game = createGame(), bot = createBot(game, 0, 'hard'), player = game.players[0];
-  bot.think();
-  assert.ok([...game.units.values()].some(u => u.owner === 0 && ANIMAL_FOOD[game.resources.get(u.order.res)?.type]));
+for (const [name, makeBot] of [['scripted', createBot], ['learned', createOpponent]]) {
+  test(`${name} opponent gathers animal food, buys food and enables reseeding`, () => {
+    checkOpponentFoodEconomy(makeBot);
+  });
+}
+
+function checkOpponentFoodEconomy(makeBot) {
+  const opening = createGame(), openingBot = makeBot(opening, 0, 'hard');
+  while (!opening.carcasses.size && opening.time < secs(90)) {
+    if (opening.time % THINK_EVERY.hard === 0) openingBot.think();
+    opening.tick();
+  }
+  assert.ok(opening.carcasses.size, 'workers harvested animal food in the opening');
+
+  const game = createGame(), bot = makeBot(game, 0, 'hard'), player = game.players[0];
   player.age = 'tool';
   place(game, 'market', 0);
   place(game, 'farm', 0);
@@ -108,4 +120,4 @@ test('bot gathers animal food, buys food for villagers and enables reseeding whe
   bot.think();
   assert.ok(issued.includes('buyFood'));
   assert.ok(player.reseedFarms);
-});
+}
