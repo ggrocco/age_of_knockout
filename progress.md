@@ -665,3 +665,5 @@ extra villagers use normal crowd spacing. Gathering times, building rates and pa
   bot policies and training inputs are unchanged.
 - The 3D models turn, step, graze and flick their tails. The walk cycle follows distance traveled. Carcasses
   lie still as the remaining food decreases.
+- When an animal steps into a villager's displayed work position, nearby gatherers make room around the same
+  resource. This only changes where workers are drawn.
