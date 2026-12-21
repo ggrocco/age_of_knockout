@@ -337,15 +337,32 @@ function creditKill(game, killer, target) {
 
 // findSpawn, recount, command, visibleEntities, knownResources.
 function addQueryMethods(game, { n, free, nearestFree }) {
-  const spawnTile = (x, y, naval) => free(x, y, naval) ? { x: x + 0.5, y: y + 0.5 } : null;
-  // Where a unit trained at (or pushed off) building b appears: the first open tile in the rings round it (open water for
-  // a ship). Each step along a ring tries the four sides in turn: y + size, y - 1, x - 1, x + size.
+  // Keep new units together along the first open side, but give each its own tile while there is room.
   game.findSpawn = (b, naval = false) => {
-    for (let ring = 1; ring <= 3; ring++) for (let i = -ring; i < b.size + ring; i++) {
-      const spot = spawnTile(b.x + i, b.y + b.size - 1 + ring, naval) || spawnTile(b.x + i, b.y - ring, naval)
-        || spawnTile(b.x - ring, b.y + i, naval) || spawnTile(b.x + b.size - 1 + ring, b.y + i, naval);
-      if (spot) return spot;
+    const taken = new Set();
+    for (const u of game.units.values()) {
+      if (!u.aboard && !sheltered(u)) taken.add(Math.floor(u.y) * n + Math.floor(u.x));
     }
+    let fallback;
+    const spawnTile = (x, y) => {
+      if (!free(x, y, naval)) return null;
+      const spot = { x: x + 0.5, y: y + 0.5 };
+      if (!taken.has(y * n + x)) return spot;
+      fallback ??= spot;
+      return null;
+    };
+    for (let ring = 1; ring <= 3; ring++) {
+      const far = b.size - 1 + ring;
+      for (const side of [far, -ring]) for (let i = -ring; i <= far; i++) {
+        const spot = spawnTile(b.x + i, b.y + side);
+        if (spot) return spot;
+      }
+      for (let i = 1 - ring; i < far; i++) {
+        const spot = spawnTile(b.x - ring, b.y + i) || spawnTile(b.x + far, b.y + i);
+        if (spot) return spot;
+      }
+    }
+    if (fallback) return fallback;
     return naval ? nearestFree(b.x + b.size / 2, b.y + b.size / 2, true) : { x: b.x + 0.5, y: b.y + 0.5 };
   };
   game.recount = () => recount(game);

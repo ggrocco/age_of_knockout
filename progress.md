@@ -667,3 +667,7 @@ extra villagers use normal crowd spacing. Gathering times, building rates and pa
   lie still as the remaining food decreases.
 - When an animal steps into a villager's displayed work position, nearby gatherers make room around the same
   resource. This only changes where workers are drawn.
+
+Unit movement and spacing (2026-12-21). Units prefer separate spawn tiles along a building's sides. Workers look for separate destinations on gathering, delivery, construction and repair trips. A* adds a small cost for friendly worker routes and a larger cost for occupied or claimed destinations. It keeps the first reachable busy goal as a fallback and limits the extra search so a crowded workplace stays usable. Units can still pass through one another. Walking carries unused distance across waypoints and no longer snaps a unit to its tile centre on a new order. The renderer checks movement before smoothing the position so walking and turning still animate at low frame rates.
+
+Checks covered mid-step orders, a single accessible tile and repeated gold trips. On Rivers and Islands seeds 1–25, all three starting villagers reached the nearest gold pile. They stood separately on 48 maps and shared space on Rivers 8 and Islands 20, where fewer than three positions were accessible. Chromium with a 10 FPS cap showed the walk cycle, separate mining positions and 30 gold delivered before mining resumed. All four simulated iPhone layouts passed. Physical iPhone and Safari were not tested.

@@ -329,6 +329,10 @@ Farms and Mines. Moving, building, wall placement and other orders keep them sel
 that receive no task also keep their selection. Hold Shift on desktop to place several buildings or wall lines;
 other unit types stay selected after orders.
 
+**Workers spread out.** Villagers and Fishing Ships look for separate spots to gather and deliver resources.
+Villagers do the same when approaching a building to construct or repair it. They can still pass each other or
+share a spot when access is tight, so a single open tile is enough to keep working.
+
 **Villagers go back to work.** Order a villager that is gathering or building to build something else and, once the
 new building is done, it returns to what it was doing: the unfinished building first (several interruptions unwind
 newest first), then the tree, mine, berries or farm it was working. A Farm or Mine it builds becomes its job at the end

@@ -1,11 +1,56 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { createGame } from '../src/sim/game.js';
+import { distPoint } from '../src/sim/util.js';
 const nearest = (g, type, from) => [...g.resources.values()].filter(r => r.type === type).sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
 const villagers = (g, p) => [...g.units.values()].filter(u => u.owner === p && u.type === 'villager');
 test('start state', () => {
   const g = createGame({ seed: 1 });
   assert.equal(villagers(g, 0).length, 3); assert.equal(villagers(g, 1).length, 3);
   assert.equal([...g.buildings.values()].filter(b => b.type === 'town_center').length, 2);
+});
+test('villagers take separate routes and work spots on repeated gold trips', () => {
+  const g = createGame({ seed: 1 }), workers = villagers(g, 0), gold = nearest(g, 'gold', workers[0]);
+  const positions = () => workers.map(u => [u.x, u.y]);
+  const separate = () => assert.equal(new Set(positions().map(String)).size, workers.length);
+  separate();
+  const initial = g.players[0].res.gold;
+  g.command(0, { type: 'gather', resourceId: gold.id, ids: workers.map(u => u.id) });
+  g.tick();
+  const paths = workers.map(u => u.path);
+  assert.equal(new Set(paths.map(path => JSON.stringify(path.at(-1)))).size, workers.length);
+  for (const path of paths) {
+    for (const other of paths) {
+      if (path !== other) assert.ok(!path.some(t => t.x === other.at(-1).x && t.y === other.at(-1).y));
+    }
+  }
+  const mining = () => workers.every(u => u.order.phase === 'work' && u.order.res === gold.id);
+  for (let trip = 0; trip < 2; trip++) {
+    for (let i = 0; i < 400 && !mining(); i++) g.tick();
+    assert.ok(mining());
+    separate();
+    for (const u of workers) assert.ok(distPoint(u.x, u.y, gold) <= 1);
+    const standing = positions();
+    for (let i = 0; i < 80; i++) g.tick();
+    assert.deepEqual(positions(), standing);
+    for (let i = 0; i < 400 && mining(); i++) g.tick();
+    assert.ok(!mining());
+  }
+  assert.ok(g.players[0].res.gold >= initial + 30);
+});
+
+test('a shared access tile still lets every villager gather when there is no room to spread out', () => {
+  const g = createGame({ seed: 1 }), workers = villagers(g, 0), gold = nearest(g, 'gold', workers[0]);
+  const x = Math.floor(gold.x), y = Math.floor(gold.y);
+  for (let j = y - 1; j <= y + 1; j++) for (let i = x - 1; i <= x + 1; i++) {
+    if (i !== x || j === y + 1) g.map.tiles[j * g.map.size + i] = 1;
+  }
+  g.command(0, { type: 'gather', resourceId: gold.id, ids: workers.map(u => u.id) });
+  for (let i = 0; i < 250; i++) g.tick();
+  for (const u of workers) {
+    assert.equal(u.order.phase, 'work');
+    assert.ok(u.carry.amount > 0);
+    assert.deepEqual([u.x, u.y], [gold.x, gold.y - 1]);
+  }
 });
 test('villager gathers wood and returns it', () => {
   const g = createGame({ seed: 1 }); const v = villagers(g, 0)[0], start = g.players[0].res.wood;

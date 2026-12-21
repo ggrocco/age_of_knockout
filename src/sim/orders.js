@@ -19,51 +19,52 @@ const IDLE = () => ({ type: 'idle' });
 const goalNear = (target, radius) => (x, y) => distPoint(x + 0.5, y + 0.5, target) <= radius;
 
 // Move along the current path (computing it if needed). 'arrived' | 'moving' | 'wait' | 'fail'
-function travel(game, unit, goal, to) {
+function travel(game, unit, goal, to, busy = null) {
   if (!unit.path) {
-    const status = planPath(game, unit, goal, to);
+    const status = planPath(game, unit, goal, to, busy);
     if (status !== null) return status;
   }
   return stepAlongPath(game, unit);
 }
 
 // Plan a path for a unit that has none (on the water for a ship). 'wait' while a failed search's retry delay runs, 'fail'
-// (and a 40-tick retry delay), 'arrived' when it already stands at the goal (snapped to its tile centre), or null when it
-// has a path to walk.
-function planPath(game, unit, goal, to) {
+// (and a 40-tick retry delay), or null when it has a path to walk.
+function planPath(game, unit, goal, to, busy) {
   if (unit.retry > game.time) return 'wait';
-  unit.path = findPath(game.map, game.blocked, { x: Math.floor(unit.x), y: Math.floor(unit.y) }, to, goal, unit.naval);
+  const from = { x: Math.floor(unit.x), y: Math.floor(unit.y) };
+  unit.path = findPath(game.map, game.blocked, from, to, goal, unit.naval, busy);
   if (!unit.path) {
     unit.retry = game.time + 40;
     return 'fail';
   }
-  if (unit.path.length !== 0) return null;
-  unit.path = null;
-  unit.x = Math.floor(unit.x) + 0.5;
-  unit.y = Math.floor(unit.y) + 0.5;
-  return 'arrived';
+  // A new order mid-step can already be in the goal tile. Walk the rest of the way without snapping.
+  if (!unit.path.length) unit.path.push(from);
+  return null;
 }
 
 // One tick's walk towards the next waypoint. A waypoint that has been built on drops the path, so it is planned again.
 function stepAlongPath(game, unit) {
-  const waypoint = unit.path[0];
-  if (game.occAt(waypoint.x, waypoint.y)) {
-    unit.path = null;
-    return 'moving';
-  }
-  const targetX = waypoint.x + 0.5, targetY = waypoint.y + 0.5;
-  const dx = targetX - unit.x, dy = targetY - unit.y, distance = Math.hypot(dx, dy), step = unit.speed * DT;
-  if (distance <= step) {
+  let remaining = unit.speed * DT;
+  while (unit.path.length) {
+    const waypoint = unit.path[0];
+    if (game.occAt(waypoint.x, waypoint.y)) {
+      unit.path = null;
+      return 'moving';
+    }
+    const targetX = waypoint.x + 0.5, targetY = waypoint.y + 0.5;
+    const dx = targetX - unit.x, dy = targetY - unit.y, distance = Math.hypot(dx, dy);
+    if (distance > remaining) {
+      unit.x += dx / distance * remaining;
+      unit.y += dy / distance * remaining;
+      return 'moving';
+    }
     unit.x = targetX;
     unit.y = targetY;
+    remaining -= distance;
     unit.path.shift();
-    if (unit.path.length) return 'moving';
-    unit.path = null;
-    return 'arrived';
   }
-  unit.x += dx / distance * step;
-  unit.y += dy / distance * step;
-  return 'moving';
+  unit.path = null;
+  return 'arrived';
 }
 
 const stop = unit => {
@@ -215,22 +216,40 @@ function switchSource(game, unit, order) {
   return source;
 }
 
+// A worker claims its destination while approaching, then its standing tile. Derive claims from live paths so
+// changing jobs, boarding and dying release them immediately. Pass other work spots on the way to the chosen one.
+function approachWork(game, unit, target) {
+  if (unit.path) return stepAlongPath(game, unit);
+  const busy = { stops: new Set(), routes: new Set() }, n = game.map.size;
+  for (const other of game.units.values()) {
+    if (other === unit || other.owner !== unit.owner || other.naval !== unit.naval || other.aboard || sheltered(other)) continue;
+    const spot = other.path?.at(-1) ?? other;
+    busy.stops.add(Math.floor(spot.y) * n + Math.floor(spot.x));
+    if (other.path && other.cls === 'civ') {
+      for (const tile of other.path) busy.routes.add(tile.y * n + tile.x);
+    }
+  }
+  return travel(game, unit, goalNear(target, 0.95), centerOf(target), busy);
+}
+
 // A source that cannot be reached is given up (res -1, so the next tick picks another); the fourth failure stops the villager.
 function walkToSource(game, unit, order, source) {
   if (!source) return stop(unit);
-  if (distPoint(unit.x, unit.y, source) <= REACH) {
+  // Catch roaming animals on contact, before they can walk out of reach.
+  if (source.walk && !source.carcass) {
+    if (distPoint(unit.x, unit.y, source) <= REACH) {
+      order.phase = 'work';
+      unit.path = null;
+      return gatherFrom(game, unit, order, source);
+    }
+    const end = unit.path?.at(-1);
+    if (end && !goalNear(source, 0.95)(end.x, end.y)) unit.path = null;
+  }
+  const status = approachWork(game, unit, source);
+  if (status === 'arrived') {
     order.phase = 'work';
-    unit.path = null;
-    // Start harvesting on contact, before the animal can walk out of reach.
     if (source.walk && !source.carcass) gatherFrom(game, unit, order, source);
-    return;
   }
-  const goal = goalNear(source, 0.95);
-  if (source.walk && unit.path) {
-    const end = unit.path.at(-1);
-    if (!goal(end.x, end.y)) unit.path = null;
-  }
-  const status = travel(game, unit, goal, centerOf(source));
   if (status !== 'fail') return;
   if (++order.fails > 3) stop(unit);
   else order.res = -1;
@@ -261,14 +280,14 @@ function dropOff(game, unit, order) {
   }
   const dropSite = nearestDrop(game, unit, carry.type);
   if (!dropSite) return stop(unit);
-  if (distPoint(unit.x, unit.y, dropSite) <= REACH) {
+  const status = approachWork(game, unit, dropSite);
+  if (status === 'arrived' && distPoint(unit.x, unit.y, dropSite) <= REACH) {
     game.players[unit.owner].res[carry.type] += carry.amount;
     unit.carry = { type: null, amount: 0 };
     order.phase = 'go';
     unit.path = null;
     return;
   }
-  const status = travel(game, unit, goalNear(dropSite, 0.95), centerOf(dropSite));
   if (status === 'fail' && ++order.fails > 3) stop(unit);
 }
 
@@ -308,12 +327,11 @@ function doBuild(game, unit, order) {
     if (building.gatherType && building.amount > 0) workAfterBuilds(order, building);
     return endBuild(unit, order);
   }
-  if (distPoint(unit.x, unit.y, building) <= REACH) {
+  if (!unit.path && distPoint(unit.x, unit.y, building) <= REACH) {
     building.workers++;
-    unit.path = null;
     return;
   }
-  const status = travel(game, unit, goalNear(building, 0.95), centerOf(building));
+  const status = approachWork(game, unit, building);
   if (status === 'fail') failBuildStep(unit, order);
 }
 
@@ -512,12 +530,11 @@ function storeRelic(game, unit, home) {
 function doRepair(game, unit, order) {
   const building = game.entities.get(order.target);
   if (repairOver(game, unit, building)) return endBuild(unit, order);
-  if (distPoint(unit.x, unit.y, building) <= REACH) {
+  if (!unit.path && distPoint(unit.x, unit.y, building) <= REACH) {
     building.repairers = (building.repairers || 0) + 1;
-    unit.path = null;
     return;
   }
-  const status = travel(game, unit, goalNear(building, 0.95), centerOf(building));
+  const status = approachWork(game, unit, building);
   if (status === 'fail') failBuildStep(unit, order);
 }
 
