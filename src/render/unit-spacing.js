@@ -94,7 +94,7 @@ function reachable(game, unit, x, y) {
 
 // Prefer the approach side, with room between neighbours. Squeeze closer when some
 // sides are blocked. A site with no free places falls back to ordinary crowd spacing.
-function placeWorker(game, spot, site, occupied) {
+function placeWorker(game, spot, site, occupied, prefer = spot.unit) {
   const { unit } = spot;
   let best = Infinity;
   function consider(x, y) {
@@ -102,7 +102,7 @@ function placeWorker(game, spot, site, occupied) {
     if (d > WORK_OFFSET ** 2 || !reachable(game, unit, x, y)) return;
     // The camera looks from +x,+y. Prefer the near half of a tree to keep workers
     // visible below the canopy, but allow the far side in a dense forest.
-    let score = d;
+    let score = (x - prefer.x) ** 2 + (y - prefer.y) ** 2;
     if (site.type === 'tree') score += 8 * Math.max(0, site.x - x + site.y - y);
     for (const other of occupied) {
       const gap = (x - other.x) ** 2 + (y - other.y) ** 2;
@@ -145,17 +145,36 @@ export function unitSpacing(game, units, previous = new Map()) {
   }
 
   // Reserve existing places before assigning arrivals. Walking units yield to workers.
-  const occupied = [], arrivals = [];
+  let occupied = [];
+  const arrivals = [], displaced = [];
   for (const spot of spots) {
     const site = workSite(game, spot.unit);
     if (!site) continue;
     const last = previous.get(spot.unit.id);
-    if (last?.work === site.id && reachable(game, spot.unit, last.x, last.y)) {
+    if (last?.work !== site.id) arrivals.push({ spot, site });
+    else if (!reachable(game, spot.unit, last.x, last.y)) {
+      if (site.kind === 'resource') displaced.push({ spot, site, last });
+      else arrivals.push({ spot, site });
+    } else {
       spot.x = last.x;
       spot.y = last.y;
       spot.work = site.id;
       occupied.push(spot);
-    } else arrivals.push({ spot, site });
+    }
+  }
+  // When an animal crosses a worker's spot, move along the resource edge, letting neighbours
+  // shuffle over in turn. New arrivals still yield to everyone already working there.
+  for (const { spot, site, last } of displaced) {
+    const nearby = occupied.filter(s => s.work === site.id)
+      .sort((a, b) => Math.hypot(a.x - last.x, a.y - last.y) - Math.hypot(b.x - last.x, b.y - last.y));
+    occupied = occupied.filter(s => s.work !== site.id);
+    placeWorker(game, spot, site, occupied, last);
+    for (const s of nearby) {
+      s.work = null;
+      s.x = s.unit.x;
+      s.y = s.unit.y;
+      placeWorker(game, s, site, occupied, previous.get(s.unit.id));
+    }
   }
   for (const { spot, site } of arrivals) placeWorker(game, spot, site, occupied);
   // Workers arriving together can trade places to avoid walking through one another.

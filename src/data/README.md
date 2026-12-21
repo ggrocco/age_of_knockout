@@ -259,7 +259,8 @@ number is a game-tuned guess (`FARM` in `farms.js`).
 
 ### Food sources and Market purchases
 
-- Sheep and deer are stationary, finite food sources placed symmetrically near each start on both map types.
+- Sheep and deer spawn symmetrically near each start on both map types. They graze between short walks on open land.
+  Sheep stay within two tiles of their spawn and deer within 3.5. Villagers follow them until harvesting starts.
   Sheep hold 75 food and gather at 1.15× the berry rate. Deer hold 135 at 1.5×. After 20 seconds of grace from the
   first gathering tick, sheep and deer carcasses decay at 0.25 and 0.5 food per second, respectively. These values
   and the simplified harvesting behavior are specific to this game.

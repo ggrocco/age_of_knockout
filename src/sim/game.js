@@ -11,7 +11,7 @@ import { execute } from './commands.js';
 import { updateVision } from './vision.js';
 import { initOre, recordPileStart, updateRespawn, RESPAWN_EVERY } from './ore.js';
 import { fishedOut, updateFish } from './fish.js';
-import { updateCarcasses } from './animals.js';
+import { trackAnimal, updateAnimals, updateCarcasses } from './animals.js';
 import { secs, rectOf, centerOf, passable } from './util.js';
 import { isKingdoms, sheltered, kingRemoved, releaseKing, updateShelters } from './kingdoms.js';
 
@@ -37,7 +37,8 @@ export function createGame({
   const occupancy = new Int32Array(n * n), reserved = new Set();
   const game = {
     seed, map, rules, capTicks, time: 0, result: null, nextId: 1,
-    entities: new Map(), units: new Map(), buildings: new Map(), resources: new Map(), relics: new Map(), carcasses: new Map(),
+    entities: new Map(), units: new Map(), buildings: new Map(), resources: new Map(), relics: new Map(),
+    animals: new Map(), carcasses: new Map(), // live animal -> seeded RNG, carcass -> next decay tick
     players: Array.from({ length: playerCount }, (_, id) => newPlayer(id, n, workRate[id] ?? 1)),
     reserved, // tile indices (y * size + x) held by wall foundations: walkable, but nothing else can be placed there
     occAt: (x, y) => (x < 0 || y < 0 || x >= n || y >= n) ? 1 : occupancy[y * n + x],
@@ -51,7 +52,7 @@ export function createGame({
   addEntityMethods(game, grid);
   addRemovalMethods(game, grid);
   addQueryMethods(game, grid);
-  game.tick = () => tick(game);
+  game.tick = () => tick(game, occupancy);
   game.snapshot = () => snapshot(game);
   setUpStart(game);
   return game;
@@ -122,6 +123,7 @@ function addEntityMethods(game, { mark, tilesOf, reserved, nearestFree }) {
     game.entities.set(resource.id, resource);
     game.resources.set(resource.id, resource);
     mark(resource, resource.id);
+    trackAnimal(game, resource);
     return resource;
   };
   game.addBuilding = (type, owner, x, y, constructed) => {
@@ -264,6 +266,7 @@ function addRemovalMethods(game, { n, occupancy, reserved, tilesOf, freeTileNear
     game.units.delete(entity.id);
     game.buildings.delete(entity.id);
     game.resources.delete(entity.id);
+    if (entity.walk) game.animals.delete(entity);
     if (entity.carcass) game.carcasses.delete(entity);
     if (entity.kind === 'building' || entity.kind === 'resource') clearTiles(entity);
     if (entity.kind === 'building') releaseKing(game, entity);
@@ -387,9 +390,10 @@ function recount(game) {
   for (const player of game.players) player.popCap = Math.min(popLimit(player.age), player.popCap);
 }
 
-function tick(game) {
+function tick(game, occupancy) {
   if (game.result) return;
   game.time++;
+  updateAnimals(game, occupancy);
   if (isKingdoms(game)) updateShelters(game);
   for (const unit of [...game.units.values()]) if (!unit.dead && !unit.aboard && !sheltered(unit)) updateUnit(game, unit);
   carryPassengers(game);

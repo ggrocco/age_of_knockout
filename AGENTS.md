@@ -86,8 +86,9 @@ the queue with `queueHtml` (`src/ui/tips.js`): newest first in the markup, laid 
 `data-cancel` counted from the end, so an entry keeps its node when the unit in training comes out and a tap never
 lands on its neighbour. Right-click (Shift: five) on a unit's tile cancels the last of that unit (desktop only).
 
-Sheep, deer and berries use the same gather control. A finished Farm's Auto-reseed tile toggles a player-wide
-setting. A finished Market's Buy Food tile exchanges 130 gold for 100 food. The bot uses the same commands.
+Sheep, deer and berries use the same gather control. Villagers follow roaming animals until harvesting starts.
+A finished Farm's Auto-reseed tile toggles a player-wide setting.
+A finished Market's Buy Food tile exchanges 130 gold for 100 food. The bot uses the same commands.
 
 Building deletion (Delete tile and Delete/Backspace shortcuts) always opens an explicit Cancel/Delete dialog on
 desktop and touch. The match pauses while it is open and restores its previous pause state on close. The shared
@@ -103,7 +104,8 @@ Regicide, Wonder Race, Capture the Relics), nine eras (Stone to AI Future), on a
   `commands.js` `execute`; per-unit behaviour is in `orders.js`. Also `map.js` (180-degree symmetric map, ring starts,
   the river with its shallows, estuaries and home bays, fish), `path.js` (A*, on land or, for ships, on water), `formation.js` (where each unit of a group move stands: fighters in front, one tile each), `vision.js` (fog), `defence.js` (tower shooting, walls, breaching, re-scaling on age-up),
   `ore.js` (ore patch state and `patchAt`, Mine draws on a patch's shared reserve, exhaustion and patch respawn, loose
-  gold/stone pile respawn, all from the seeded `game.oreRng`), `fish.js` (a fished-out shoal returns on its own tile
+  gold/stone pile respawn, all from the seeded `game.oreRng`), `animals.js` (mirrored walks, tile occupancy and
+  carcass decay), `fish.js` (a fished-out shoal returns on its own tile
   after two minutes). Keep it DOM-free and deterministic so the headless
   runner and tests work.
   - Tiles: 0 land, 1 deep water, 2 gold vein, 3 quarry, 4 shallows. Soldiers walk everything but deep water; ships

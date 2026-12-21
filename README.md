@@ -232,9 +232,12 @@ every Farm you already have grows to the new size and keeps its share of food le
 
 ### Food economy
 
+![Two sheep walking while a deer stops to graze](docs/screenshots/roaming-animals.webp)
+
 Gather **sheep** close to the Town Center for short drop-off trips. **Deer** are farther out and provide food
-50% faster than **berries** while villagers are gathering. Berries keep until harvested. Starting work on an animal
-turns it into a carcass, which starts losing food after 20 seconds. Concentrate your villagers on one animal at a time.
+50% faster than **berries** while villagers are gathering. Both animals walk between grazing spots. Give a gather
+order once and your villagers will follow the animal until they reach it. The carcass stays there and starts
+losing food after 20 seconds. Concentrate your villagers on one animal at a time. Berries keep until harvested.
 Villagers bring food back to a Town Center or Granary. Fishing Ships bring their catch to a Dock, and depleted shoals
 return after two minutes.
 

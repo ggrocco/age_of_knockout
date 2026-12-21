@@ -195,9 +195,11 @@ test('a finished farm is the last job of the chain: earlier builds first, then f
   assert.equal(w.order.type, 'gather'); assert.equal(w.order.res, fb.id, 'then the new farm, not the tree');
 });
 test('a drop-off in progress resumes as a drop-off', () => {
-  const g = createGame({ seed: 1 }), v = mine(g, 0, 'villager')[0], tree = nearestRes(g, v, 'tree'), s = freeSpot(g, 0, 'house');
+  const g = createGame({ seed: 1 }), v = mine(g, 0, 'villager')[0], tree = nearestRes(g, v, 'tree');
   g.command(0, { type: 'gather', ids: [v.id], resourceId: tree.id }); tickUntil(g, () => v.order.phase === 'drop');
-  g.command(0, { type: 'build', ids: [v.id], building: 'house', x: s.x, y: s.y });
+  // A roaming animal can move onto an earlier choice while the villager fills its load.
+  const s = freeSpot(g, 0, 'house');
+  assert.ok(g.command(0, { type: 'build', ids: [v.id], building: 'house', x: s.x, y: s.y }).ok);
   assert.equal(v.order.resume.phase, 'drop', 'carries its load home first');
 });
 test('a destroyed foundation sends the villager back to work; move and construct-on-itself do not stack', () => {
