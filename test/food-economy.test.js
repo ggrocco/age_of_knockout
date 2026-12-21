@@ -121,3 +121,72 @@ function checkOpponentFoodEconomy(makeBot) {
   assert.ok(issued.includes('buyFood'));
   assert.ok(player.reseedFarms);
 }
+
+test('live animals walk and graze on open land, keeping occupancy and seeded replays in sync', () => {
+  const game = createGame({ seed: 8, mapType: 'islands', playerCount: 4 });
+  const replay = createGame({ seed: 8, mapType: 'islands', playerCount: 4 });
+  const moved = new Set(), grazed = new Set();
+  const herd = [...game.animals.keys()], n = game.map.size;
+  const opposite = new Map(herd.map(a => [a, herd.find(b => a.x + b.x === n && a.y + b.y === n)]));
+  for (let tick = 0; tick < secs(18); tick++) {
+    game.tick();
+    replay.tick();
+    for (const a of game.animals.keys()) {
+      const x = Math.floor(a.x), y = Math.floor(a.y), other = replay.resources.get(a.id);
+      assert.equal(a.x, other.x);
+      assert.equal(a.y, other.y);
+      const mirror = opposite.get(a);
+      assert.ok(Math.hypot(a.x + mirror.x - n, a.y + mirror.y - n) < 1e-9, 'unobstructed walks mirror each other');
+      assert.equal(game.occAt(x, y), a.id);
+      assert.equal(game.map.tiles[y * game.map.size + x], 0);
+      const d = Math.hypot(a.x - a.walk.homeX, a.y - a.walk.homeY);
+      assert.ok(d <= (a.type === 'sheep' ? 2 : 3.5));
+      if (a.walk.moving && d > 0.75) moved.add(a.type);
+      if (a.walk.distance > 0 && !a.walk.moving) grazed.add(a.type);
+    }
+  }
+  assert.deepEqual(moved, new Set(['deer', 'sheep']));
+  assert.deepEqual(grazed, moved);
+  for (const a of [...game.animals.keys()]) game.remove(a);
+  assert.equal(game.animals.size, 0);
+  for (let y = 0; y < game.map.size; y++) for (let x = 0; x < game.map.size; x++) {
+    const id = game.occAt(x, y);
+    if (id) assert.ok(game.entities.has(id), 'no stale occupancy left behind');
+  }
+});
+
+test('a villager follows a walking deer and its carcass stays at the harvest site', () => {
+  const g = createGame(), worker = [...g.units.values()][0];
+  const deer = [...g.animals.keys()].find(a => a.type === 'deer' && Math.hypot(worker.x - a.x, worker.y - a.y) <= 15);
+  while (!deer.walk.moving && g.time < secs(5)) g.tick();
+  assert.ok(deer.walk.moving);
+  const distance = deer.walk.distance;
+  assert.ok(g.command(0, { type: 'gather', resourceId: deer.id, ids: [worker.id] }).ok);
+  while (!deer.carcass && g.time < secs(30)) g.tick();
+  assert.ok(deer.carcass && deer.walk.distance > distance);
+  assert.equal(g.animals.has(deer), false);
+  const { x, y } = deer;
+  for (let i = 0; i < secs(20); i++) g.tick();
+  assert.deepEqual([deer.x, deer.y], [x, y]);
+  assert.ok(g.players[0].res.food > 200);
+});
+
+test('an animal turns back if a wall foundation takes its destination mid-stride', () => {
+  const g = createGame(), n = g.map.size;
+  let animal;
+  while (!animal && g.time < secs(5)) {
+    g.tick();
+    animal = [...g.animals.keys()].find(a => a.walk.moving && a.walk.distance < 0.25);
+  }
+  assert.ok(animal);
+  const { walk } = animal, x = Math.floor(walk.x), y = Math.floor(walk.y);
+  const offset = y * n + x;
+  g.addBuilding('wall', 0, x, y, false);
+  assert.ok(g.reserved.has(offset));
+  for (let i = 0; i < secs(4); i++) {
+    g.tick();
+    assert.equal(g.occAt(x, y), 0);
+    assert.equal(g.occAt(Math.floor(animal.x), Math.floor(animal.y)), animal.id);
+  }
+  assert.ok(g.reserved.has(offset));
+});

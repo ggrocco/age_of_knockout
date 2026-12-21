@@ -204,3 +204,34 @@ test('a Fishing Ship casts its net while it fishes and shows its catch on deck, 
     assert.ok(a.net.scale.y === 1 && !a.splash.visible && a.heap.visible, age);
   }
 });
+
+test('sheep and deer stride, lower their heads to graze and lie still once harvested', () => {
+  for (const type of ['sheep', 'deer']) {
+    const e = { kind: 'resource', type, id: 3, amount: 75, x: 1.5, y: 1.5,
+      walk: { x: 2.5, y: 1.5, distance: 0.1, heading: 2, moving: true } };
+    const model = buildModel(e), g = new THREE.Group();
+    const { legs, shoulder } = model.anim;
+    g.userData.anim = model.anim;
+    animate(g, e, 1, true);
+    checkGeometry(model, type);
+    assert.equal(legs.length, 4);
+    assert.ok(legs[0].rotation.x * legs[1].rotation.x < 0);
+    assert.equal(model.root.rotation.y, Math.PI / 2);
+    e.x = e.walk.x;
+    e.walk.moving = false;
+    e.walk.wait = 40;
+    animate(g, e, 2, false);
+    assert.ok(shoulder.rotation.x > 1);
+    e.carcass = true;
+    animate(g, e, 3, false);
+    const matrices = () => {
+      model.root.updateMatrixWorld(true);
+      const poses = [];
+      model.root.traverse(o => poses.push(o.matrixWorld.clone()));
+      return poses;
+    };
+    const still = matrices();
+    animate(g, e, 4, false);
+    assert.deepEqual(matrices(), still);
+  }
+});

@@ -221,9 +221,16 @@ function walkToSource(game, unit, order, source) {
   if (distPoint(unit.x, unit.y, source) <= REACH) {
     order.phase = 'work';
     unit.path = null;
+    // Start harvesting on contact, before the animal can walk out of reach.
+    if (source.walk && !source.carcass) gatherFrom(game, unit, order, source);
     return;
   }
-  const status = travel(game, unit, goalNear(source, 0.95), centerOf(source));
+  const goal = goalNear(source, 0.95);
+  if (source.walk && unit.path) {
+    const end = unit.path.at(-1);
+    if (!goal(end.x, end.y)) unit.path = null;
+  }
+  const status = travel(game, unit, goal, centerOf(source));
   if (status !== 'fail') return;
   if (++order.fails > 3) stop(unit);
   else order.res = -1;

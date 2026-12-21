@@ -655,3 +655,13 @@ extra villagers use normal crowd spacing. Gathering times, building rates and pa
 - The adaptive pacer now corrects a lead over the tier midpoint over 1.5 windows and a deficit over three windows.
   The published difficulty bands stayed in place. The faster correction brought Medium and Hard within the
   existing pacing test thresholds and also met those thresholds on four additional seeds.
+
+## Roaming sheep and deer
+
+- Sheep and deer now walk between grazing spots. Each mirrored pair or group uses matching seeded walks until
+  a unit, resource, building or wall foundation gets in the way. The animal occupies its current tile, so a
+  previously open building site can become unavailable.
+- The gather order follows the animal by ID. Harvesting stops it on contact. Food amounts, harvest rates, decay,
+  bot policies and training inputs are unchanged.
+- The 3D models turn, step, graze and flick their tails. The walk cycle follows distance traveled. Carcasses
+  lie still as the remaining food decreases.

@@ -420,9 +420,8 @@ export function createView(container, game) {
     const group = makeMesh(e);
     view.groups.set(e.id, group);
     if (turned !== null) group.rotation.y = turned;
-    // Resource proxies are only needed for picking. Their matrices change on depletion,
-    // so keep them out of the scene's per-frame hierarchy walk.
-    if (e.kind !== 'resource') { scene.add(group); activeGroups.add(group); }
+    // Only stationary resource proxies can skip the per-frame hierarchy walk.
+    if (e.kind !== 'resource' || e.walk) { scene.add(group); activeGroups.add(group); }
     view.pickables.push(group);
     group.position.set(...worldPos(spots.get(e.id) ?? e));
     group.position.y += group.userData.floor ?? heightAt(group.position.x, group.position.z);
@@ -444,7 +443,7 @@ export function createView(container, game) {
     if (!group) group = addGroup(e, turned);
     group.userData.entity = e;
     if (force) group.userData.stateStamp = -1;
-    if (e.kind === 'resource' && group.userData.amount !== e.amount) {
+    if (e.kind === 'resource' && !e.walk && group.userData.amount !== e.amount) {
       animate(group, e, 0, false);
       group.updateMatrixWorld(true);
       batch.update(group); shadows.update(group);
@@ -486,7 +485,11 @@ export function createView(container, game) {
     data.stateStamp = game.time; data.selected = selected;
     let moving = false;
     if (e.kind === 'unit') moving = moveUnitGroup(game, group, e, spots, blend, dt);
-    else if (e.kind === 'relic' && view.groups.has(e.holder)) {
+    else if (e.walk) {
+      group.position.x += (e.x - group.position.x) * blend;
+      group.position.z += (e.y - group.position.z) * blend;
+      group.position.y = 0;
+    } else if (e.kind === 'relic' && view.groups.has(e.holder)) {
       const carrier = view.groups.get(e.holder).position;
       group.position.set(carrier.x, 1.35, carrier.z);
     } else group.position.set(...worldPos(e));
@@ -591,7 +594,7 @@ export function createView(container, game) {
   };
   view.dispose = () => {
     effects.dispose(); terrain.dispose(); skyLighting?.dispose(); batch.dispose(); shadows.dispose(); ghostLine.dispose(); particles.dispose();
-    for (const group of view.groups.values()) if (group.userData.kind === 'resource') disposeObject(group);
+    for (const group of view.groups.values()) if (!group.parent) disposeObject(group);
     disposeObject(scene);
     ringMaterial.dispose(); blobShadow.material.dispose(); blobShadow.texture.dispose();
     sun.shadow.dispose();

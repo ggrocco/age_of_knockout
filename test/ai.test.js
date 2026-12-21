@@ -473,7 +473,10 @@ test('a raid goes early for the villagers, then pulls back home and the next wav
   g.spawnUnit('villager', 0, centre.x, centre.y);
   while (b.waveActive && g.time - b.waveAt < 2 * STRATEGIES.raid.retreat) {
     g.tick(); if (g.time % ev === 3 % ev) b.think();
-    for (const u of soldiers()) if (u.order.type === 'attack' && !u.order.auto) targets.push(g.entities.get(u.order.target)?.type);
+    // A pathfinding breach temporarily replaces the order it will resume. Only count commanded targets.
+    for (const { order } of soldiers()) {
+      if (order.type === 'attack' && !order.auto && !order.resume) targets.push(g.entities.get(order.target)?.type);
+    }
   }
   assert.equal(targets.filter(Boolean)[0], 'villager', 'villagers are the first commanded target');
   assert.ok(!b.waveActive, 'the raid pulled back');
