@@ -648,3 +648,10 @@ extra villagers use normal crowd spacing. Gathering times, building rates and pa
 
 - Added stationary sheep and deer, carcass decay, fixed-price food purchases at finished Markets, and optional
   automatic Farm reseeding. The existing nine-era Farm values and regenerating fish shoals still apply.
+- Retrained the learned opponent with 200 scripted matches, 30 validation matches and four rounds of 90 matches
+  each. The first two rounds played against the scripted bot and the last two used self-play. The model trained on
+  638,230 decisions and agreed with 99.85% of held-out scripted decisions. All 40 fixed-tier evaluation matches
+  finished cleanly, with 20 wins for each opponent.
+- The adaptive pacer now corrects a lead over the tier midpoint over 1.5 windows and a deficit over three windows.
+  The published difficulty bands stayed in place. The faster correction brought Medium and Hard within the
+  existing pacing test thresholds and also met those thresholds on four additional seeds.
