@@ -674,14 +674,13 @@ Checks covered mid-step orders, a single accessible tile and repeated gold trips
 
 Battery saver (2026-12-21, owner's pick from a performance review). A saved Off/On switch in the in-game settings caps a running match at 30 FPS instead of 60 (`src/frame-rate.js`); `?fps=` overrides it. It is off by default, changes neither the sim nor the graphics preset, and does not switch on by itself. Review measurements on an M2 Max (High, 2048x1536, 10 minutes into a Death Match): sim about 5 ms of CPU a second, the whole main loop about 106 ms a second, GPU about 5.3 ms a frame, of which multisampling about 2 ms. Not done, by the owner's choice: single-sampled post-processing targets, cheaper minimap fog, dynamic resolution. Battery drain itself was not measured.
 
-Retrained the learned opponent for roaming sheep and deer (2026-12-21): `node scripts/train-bot.js` with seed 3, now
-the default. 546,561 thinks; held-out agreement 99.84% (99.77% on states the net played into); against the scripted
-bot of its tier 40/40 clean, 23 won. Rules and features are unchanged.
-- Seed 2 was rejected: the pacing test failed on it (Medium within 5 points of its band 69% of the time, minimum 70%;
-  the old model passed). Over 12 matches per tier, old / seed 2 / seed 3 stayed within 5 points: easy 95/99/96%,
-  medium 78/75/87%, hard 80/79/85%. Pacer and bands unchanged.
-- `wave-check.js 180`, old model on the new sim -> seed 3: launches and pull-backs 100%/98% -> 100%/99% agreed;
-  retreats 0.4 -> 0.5 thinks late, never pulled back 1 -> 0, soldiers lost meanwhile 32 -> 27.
-- `pace-check.js 3`, mean share of the match inside the band, old -> seed 3: easy 72% -> 68%, medium 63% -> 68%,
-  hard 66% -> 61%. Largest drop: hard vs medium@1, 81% -> 62%. Three matches per matchup, and the 12-match band run
-  above has Hard up (80% -> 85%), so probably noise.
+Retrained the learned opponent for roaming animals and worker spacing (2026-12-21): `node scripts/train-bot.js` with
+seed 3, now the default. 564,814 thinks; held-out agreement 99.87% (99.88% on states the net played into); against the
+scripted bot of its tier 40/40 clean, 22 won. Rules and features are unchanged.
+- Seed 2 was rejected in an earlier run (before worker spacing): it failed the pacing test on Medium (69% within 5
+  points of the band, minimum 70%).
+Old model -> new, both on the current sim:
+- `wave-check.js 180`: retreats 3.6 -> 0.9 thinks late, never pulled back 1 -> 0, soldiers lost meanwhile 74 -> 38.
+- `pace-check.js 3`, mean share of the match inside the band: easy 68% -> 69%, medium 65% -> 64%, hard 58% -> 71%.
+- Pacing test's measure over 12 matches per tier (within 5 points of the band): easy 100% -> 98%, medium 78% -> 84%,
+  hard 88% -> 81%. Pacer and bands unchanged.
