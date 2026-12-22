@@ -376,7 +376,7 @@ Round buttons: next idle villager or Fishing Ship (badge = count), Town Center, 
 then the button turns itself off). The panel at the bottom
 shows what is selected; its **&#x2715;** deselects, and it hides when nothing is selected. A building's panel shows its
 training queue: tap a unit there to cancel it, for a full refund. Building placement: tap or drag
-to position the ghost, then press Place. The menu button (top right) has pause, speed, graphics, full screen, install,
+to position the ghost, then press Place. The menu button (top right) has pause, speed, graphics, battery saver, full screen, install,
 resign and quit.
 
 The top bar shows labeled resources with icons and larger counters, followed by the Age (a green arrow while advancing),
@@ -551,6 +551,9 @@ restarting the match and are saved in this browser. The default is **High**; try
 on an M2 Max, then adjust for frame rate and battery use. These are starting recommendations, not measured
 performance guarantees on those devices. Use `&quality=balanced|high|ultra` to override the saved preference.
 
+**Settings → Battery saver** draws 30 frames a second instead of 60, which roughly halves the graphics work on any
+preset. Motion is less smooth, but the game runs at the same speed. It is off by default and saved in this browser.
+
 | Preset | Maximum pixel ratio / rendered pixels | Shadow map | Ambient occlusion | Bloom | Grass clumps | Particles |
 | --- | --- | --- | --- | --- | --- | --- |
 | Balanced | 1.5 / 2 million | 1024 | Off | Off | 2,500 | Half as many, up to 600 at once |
@@ -600,7 +603,7 @@ Static model and contact-shadow transforms stay on the GPU until they change. Bu
 | `?noTimeLimit=1\|0` | Legacy override: 1 = unlimited, 0 = 25 minutes; `timeLimit` takes precedence |
 | `?touch=1` | Force the touch layout |
 | `?stats=off\|on` | Exclude/include this browser in optional GA4 stats; saved across visits, separate from the player's consent choice |
-| `&fps=N` | Frame cap (default 60; redraws at 10 FPS while paused or on the result card, with immediate camera/selection updates) |
+| `&fps=N` | Frame cap, overriding Battery saver (default 60, or 30 with Battery saver on; redraws at 10 FPS while paused or on the result card, with immediate camera/selection updates) |
 | `&quality=balanced\|high\|ultra` | Graphics preset |
 
 `window.__app` exposes the live game for debugging. Try `?round=1&seed=1` for the starting village,

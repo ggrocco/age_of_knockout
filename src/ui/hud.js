@@ -611,6 +611,8 @@ export function createHud(ui) {
       + `<fieldset class="menu-set"><legend>Audio</legend>${ui.audio.controls()}</fieldset>`
       + segHtml('menu-quality', 'Graphics quality', qualities,
         'High adds richer lighting and grass. Ultra sharpens shadows and detail. Balanced uses less power.')
+      + segHtml('menu-battery', 'Battery saver', [['battery', 'off', 'Off', !ui.batterySaver], ['battery', 'on', 'On', ui.batterySaver]],
+        'Draws 30 frames a second instead of 60. Motion is less smooth; game speed stays the same.')
       + screenSetHtml()
       + '<div class="menu-exit">'
       + `<button class="btn ${ui.resignArmed ? 'armed' : ''}" data-resign="1">${armed(ui.resignArmed, 'Resign', 'Confirm resign?')}</button>`
@@ -680,6 +682,10 @@ export function createHud(ui) {
   const onQuality = quality => {
     ui.view?.setQuality(quality);
     refreshMenu(`[data-quality="${ui.view?.quality}"]`);
+  };
+  const onBattery = value => {
+    ui.setBatterySaver(value === 'on');
+    refreshMenu(`[data-battery="${value}"]`);
   };
   const onSpeed = speed => {
     ui.setSpeed(speed);
@@ -757,6 +763,7 @@ export function createHud(ui) {
     if (data.menu === 'open') return hud.openMenu();
     if (data.menu === 'close') return hud.closeMenu();
     if (data.quality) return onQuality(data.quality);
+    if (data.battery) return onBattery(data.battery);
     if (data.fullscreen) return void toggleFullscreen().then(() => refreshMenu('[data-fullscreen]'));
     if (data.install) return void (data.install === 'prompt' ? promptInstall() : openInstallGuide());
     if (data.act) return ui.actions?.[data.act]?.();

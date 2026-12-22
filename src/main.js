@@ -16,6 +16,7 @@ import { installTapActivation } from './ui/tap.js';
 import { BUILDINGS } from './data/buildings.js';
 import { canPlace } from './sim/commands.js';
 import { roundLimitText, TIME_LIMIT_RULE, NO_TIME_LIMIT_RULE } from './ui/tips.js';
+import { frameInterval, readBatterySaver, saveBatterySaver } from './frame-rate.js';
 import { MAX_TIME_LIMIT, readTimeLimit } from './time-limit.js';
 import { MAP_TYPES, MAP_NAME, MAP_DESC, readMapType } from './map-type.js';
 import { onInstallChange, screenControlsHtml } from './ui/install.js';
@@ -88,7 +89,12 @@ const timeLimitLabel = () => {
   return `${timeLimit} minute${timeLimit === 1 ? '' : 's'}`;
 };
 // Frame cap: high-refresh displays would otherwise redraw the whole scene ~120 times a second; idle screens need less.
-const FRAME_MS = 1000 / (+params.get('fps') || 60), IDLE_FRAME_MS = 1000 / 10;
+const IDLE_FRAME_MS = 1000 / 10;
+// Read here because merely touching localStorage can throw when the browser blocks it.
+const browserStorage = () => {
+  try { return localStorage; } catch { return null; }
+};
+let batterySaver = readBatterySaver(browserStorage()), frameMs = frameInterval(location.search, batterySaver);
 
 // On a phone a new building starts at the screen centre, moved to the nearest tile it fits on.
 function centreTileForPlacing(type) {
@@ -129,6 +135,12 @@ const ui = app.ui = {
     return result;
   },
   setSpeed(speed) { ui.speed = speed; },
+  get batterySaver() { return batterySaver; },
+  setBatterySaver(on) {
+    batterySaver = on;
+    frameMs = frameInterval(location.search, on);
+    saveBatterySaver(on, browserStorage());
+  },
   togglePause() { if (!ui.defeatOpen) ui.paused = !ui.paused; },
   startPlacing(type) {
     audio.play('click');
@@ -237,7 +249,7 @@ function renderFrame(match, now) {
 
 function frame(match, now) {
   match.raf = requestAnimationFrame(match.loop);
-  const game = match.game, budget = FRAME_MS;
+  const game = match.game, budget = frameMs;
   if (now < match.next - 2) return; // 2 ms slack keeps a jittery 60 Hz display at 60
   // next due time: averages the cap on 120/144 Hz without catch-up bursts
   match.next = Math.max(match.next, now - budget) + budget;
