@@ -673,3 +673,14 @@ Unit movement and spacing (2026-12-21). Units prefer separate spawn tiles along 
 Checks covered mid-step orders, a single accessible tile and repeated gold trips. On Rivers and Islands seeds 1–25, all three starting villagers reached the nearest gold pile. They stood separately on 48 maps and shared space on Rivers 8 and Islands 20, where fewer than three positions were accessible. Chromium with a 10 FPS cap showed the walk cycle, separate mining positions and 30 gold delivered before mining resumed. All four simulated iPhone layouts passed. Physical iPhone and Safari were not tested.
 
 Battery saver (2026-12-21, owner's pick from a performance review). A saved Off/On switch in the in-game settings caps a running match at 30 FPS instead of 60 (`src/frame-rate.js`); `?fps=` overrides it. It is off by default, changes neither the sim nor the graphics preset, and does not switch on by itself. Review measurements on an M2 Max (High, 2048x1536, 10 minutes into a Death Match): sim about 5 ms of CPU a second, the whole main loop about 106 ms a second, GPU about 5.3 ms a frame, of which multisampling about 2 ms. Not done, by the owner's choice: single-sampled post-processing targets, cheaper minimap fog, dynamic resolution. Battery drain itself was not measured.
+
+Retrained the learned opponent for roaming animals and worker spacing (2026-12-21): `node scripts/train-bot.js` with
+seed 3, now the default. 564,814 thinks; held-out agreement 99.87% (99.88% on states the net played into); against the
+scripted bot of its tier 40/40 clean, 22 won. Rules and features are unchanged.
+- Seed 2 was rejected in an earlier run (before worker spacing): it failed the pacing test on Medium (69% within 5
+  points of the band, minimum 70%).
+Old model -> new, both on the current sim:
+- `wave-check.js 180`: retreats 3.6 -> 0.9 thinks late, never pulled back 1 -> 0, soldiers lost meanwhile 74 -> 38.
+- `pace-check.js 3`, mean share of the match inside the band: easy 68% -> 69%, medium 65% -> 64%, hard 58% -> 71%.
+- Pacing test's measure over 12 matches per tier (within 5 points of the band): easy 100% -> 98%, medium 78% -> 84%,
+  hard 88% -> 81%. Pacer and bands unchanged.
