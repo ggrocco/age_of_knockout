@@ -328,9 +328,14 @@ test('both bots build walls in a Death Match', () => {
 
 test('a foundation left without a builder is finished; one nobody can reach is deleted', () => {
   const { g, run, tc } = eraBot('tool', ['barracks'], 300), n = g.map.size;
+  // Leave the entire moat empty. Flooding a worker's tile can put a builder within reach of the Granary.
+  const occupied = new Set([...g.units.values()].map(u => Math.floor(u.y) * n + Math.floor(u.x)));
   const spot = (w, near) => { for (let r = 6; r < 30; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     const x = near.x + dx, y = near.y + dy; let ok = x > 2 && y > 2 && x + w < n - 3 && y + w < n - 3;
-    for (let j = y - 2; j < y + w + 2 && ok; j++) for (let i = x - 2; i < x + w + 2; i++) if (g.map.tiles[j * n + i] !== 0 || g.occAt(i, j) || g.reserved.has(j * n + i)) { ok = false; break; }
+    for (let j = y - 2; j < y + w + 2 && ok; j++) for (let i = x - 2; i < x + w + 2; i++) {
+      const tile = j * n + i;
+      if (g.map.tiles[tile] !== 0 || g.occAt(i, j) || g.reserved.has(tile) || occupied.has(tile)) { ok = false; break; }
+    }
     if (ok) return { x, y };
   } };
   const a = spot(3, tc), open = g.addBuilding('stable', 0, a.x, a.y, false);
@@ -494,11 +499,17 @@ function firstTargetWith(strategy) {
   for (let ring = 3; ring < 9 && !tower; ring++) for (const [dx, dy] of [[ring, 0], [-ring, 0], [0, ring], [0, -ring]]) {
     if (!tower && canPlace(g, 0, 'tower', t.x + dx, t.y + dy)) tower = g.addBuilding('tower', 0, t.x + dx, t.y + dy, true);
   }
-  g.spawnUnit('clubman', 0, t.x + 2, t.y + 3);
+  // Keep both targets available for the choice. A defender who charges ahead can die before the first command.
+  const guard = g.spawnUnit('clubman', 0, tower.x + 1.5, tower.y + tower.size + 0.5);
+  guard.speed = 0;
   while (b.waveActive && !g.result && g.time - b.waveAt < 4000) {
     g.tick(); if (g.time % ev === 3 % ev) b.think();
     const hit = soldiers().find(u => u.cls !== 'siege' && u.order.type === 'attack' && !u.order.auto);
-    if (hit) return { size: r.size, target: g.entities.get(hit.order.target), tower };
+    if (hit) {
+      const visible = g.visibleEntities(1);
+      assert.ok(visible.includes(guard) && visible.includes(tower), 'the wave sees both targets');
+      return { size: r.size, target: g.entities.get(hit.order.target), tower };
+    }
   }
   return { size: r.size, target: null, tower };
 }

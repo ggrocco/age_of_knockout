@@ -90,6 +90,10 @@ Sheep, deer and berries use the same gather control. Villagers follow roaming an
 A finished Farm's Auto-reseed tile toggles a player-wide setting.
 A finished Market's Buy Food tile exchanges 130 gold for 100 food. The bot uses the same commands.
 
+New units prefer separate spawn tiles. For gathering, drop-off, construction and repair, `approachWork` in
+`src/sim/orders.js` uses friendly destinations and worker paths to spread workers out. These preferences never
+block a path. A crowded job with only one accessible tile still works.
+
 Building deletion (Delete tile and Delete/Backspace shortcuts) always opens an explicit Cancel/Delete dialog on
 desktop and touch. The match pauses while it is open and restores its previous pause state on close. The shared
 `requestBuildingDeletion` in `src/ui/input.js` rechecks the match and target before issuing the delete command.

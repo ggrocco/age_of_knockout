@@ -77,11 +77,12 @@ function tracePath(prev, start, end, n) {
 
 // A* on a tile grid. 8-neighbour, no corner cutting. Returns tiles after `from` up to the goal,
 // [] if already there, null if unreachable. isGoal lets callers stop next to a blocked target. naval: search the water
-// (deep water and shallows) instead of the land.
-export function findPath(map, blocked, from, to, isGoal, naval = false) {
+// (deep water and shallows) instead of the land. Busy goals remain reachable and walkable, but workers will walk
+// up to six tiles farther to find an open spot before settling for the first busy one.
+export function findPath(map, blocked, from, to, isGoal, naval = false, busy = null) {
   const n = map.size;
   const goal = isGoal || ((x, y) => x === to.x && y === to.y);
-  if (goal(from.x, from.y)) return [];
+  if (goal(from.x, from.y) && !busy?.stops.has(from.y * n + from.x)) return [];
   const free = (x, y) => x >= 0 && y >= 0 && x < n && y < n && passable(map.tiles[y * n + x], naval) && !blocked(x, y);
   if (!isGoal && !free(to.x, to.y)) return null;
   const { gen, seen, closed, cost, prev } = buffers(n);
@@ -91,20 +92,30 @@ export function findPath(map, blocked, from, to, isGoal, naval = false) {
   open.push({ tile: start, f: estimate(from.x, from.y, to) });
   // A search may cover the whole map: it counts the tiles it expands, not the stale heap entries it skips (open sea makes
   // many), so a reachable goal is always found.
-  let expanded = 0;
+  let expanded = 0, fallback = -1, limit = Infinity;
   const maxExpand = Math.max(6000, n * n);
   while (open.size && expanded < maxExpand) {
-    const current = open.pop().tile;
+    const { tile: current, f } = open.pop();
+    if (f > limit) break;
     if (closed[current] === gen) continue;
     closed[current] = gen;
     expanded++;
     const x = current % n, y = (current / n) | 0;
-    if (goal(x, y)) return tracePath(prev, start, current, n);
+    if (goal(x, y)) {
+      if (!busy?.stops.has(current)) return tracePath(prev, start, current, n);
+      if (fallback === -1) {
+        fallback = current;
+        limit = f + 6;
+      }
+    }
     for (const [dx, dy] of DIRS) {
       const nx = x + dx, ny = y + dy;
       if (!free(nx, ny)) continue;
       if (dx && dy && (!free(x + dx, y) || !free(x, y + dy))) continue;
-      const next = ny * n + nx, nextCost = cost[current] + (dx && dy ? 1.414 : 1);
+      const next = ny * n + nx;
+      // Prefer a parallel route to walking through another worker, especially one standing still.
+      const traffic = busy?.stops.has(next) ? 2 : busy?.routes.has(next) ? 0.35 : 0;
+      const nextCost = cost[current] + (dx && dy ? 1.414 : 1) + traffic;
       if (seen[next] !== gen || nextCost < cost[next]) {
         cost[next] = nextCost;
         seen[next] = gen;
@@ -113,5 +124,5 @@ export function findPath(map, blocked, from, to, isGoal, naval = false) {
       }
     }
   }
-  return null;
+  return fallback === -1 ? null : tracePath(prev, start, fallback, n);
 }

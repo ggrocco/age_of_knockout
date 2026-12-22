@@ -42,6 +42,23 @@ test('a single unit still goes exactly to the point', () => {
   assert.deepEqual([u.order.x, u.order.y], [o.x + 0.3, o.y + 0.7]);
 });
 
+test('a walker keeps its speed across tiles and does not snap on a mid-step order', () => {
+  const g = createGame({ seed: 1 }), o = openSpot(g, 4);
+  const u = g.spawnUnit('villager', 0, o.x - 3.5, o.y + 0.5);
+  const move = x => g.command(0, { type: 'move', ids: [u.id], x, y: u.y });
+  const start = u.x;
+  move(o.x + 3.5);
+  run(g, 20);
+  assert.ok(Math.abs(u.x - start - u.speed) < 1e-9);
+  const before = u.x;
+  move(before);
+  g.tick();
+  assert.ok(Math.abs(u.x - before) <= u.speed / 20 + 1e-9);
+  run(g, 10);
+  assert.equal(u.x, Math.floor(before) + 0.5);
+  assert.equal(u.order.type, 'idle');
+});
+
 test('formation slots skip blocked tiles and stay reachable from the point', () => {
   const g = createGame({ seed: 1 }), n = g.map.size, tc = [...g.buildings.values()].find(b => b.owner === 0 && b.type === 'town_center');
   const us = []; for (let i = 0; i < 12; i++) us.push(g.spawnUnit('clubman', 0, tc.x - 6.5, tc.y + 0.5 + (i % 4)));

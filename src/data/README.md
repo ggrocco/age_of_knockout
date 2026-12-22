@@ -8,6 +8,8 @@ have **no entry** in that source and remain **unverified approximations** from m
 
 Ruling deviations from the spec's content list (recorded in `progress.md`):
 - Farm added (food economy needs a renewable source).
+- Unit spacing is approximate. Workers prefer open routes and separate places to stand, but units can still
+  pass through one another or share the only accessible spot. The pathfinding costs are specific to this game.
 - Wonder requires Bronze Age (spec's round setup starts players rich; original needs Iron).
 - Catapult trains at the Government Center (no Siege Workshop in the subset).
 - Kings are scenario-only and not trainable. Regicide retains its original 120 HP / 2 melee armor. Standalone
